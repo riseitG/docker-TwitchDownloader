@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>TwitchDownloader</Name>
+  <Repository>ghcr.io/riseitg/docker-twitchdownloader:latest</Repository>
+  <Registry>https://github.com/riseitG/docker-TwitchDownloader/pkgs/container/docker-twitchdownloader</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/riseitG/docker-TwitchDownloader/issues</Support>
+  <Project>https://github.com/lay295/TwitchDownloader</Project>
+  <Overview>TwitchDownloaderCLI (lay295/TwitchDownloader) mit Weboberfläche. VODs, Clips und Chats von Twitch herunterladen, Chats aktualisieren und als Video rendern. Mit Warteschlange, Dateimanager und Sammel-Downloads. Das Image wird automatisch neu gebaut, sobald eine neue TwitchDownloader-Version erscheint.</Overview>
+  <Category>Downloaders: MediaApp:Video</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/riseitG/docker-TwitchDownloader/main/unraid/twitchdownloader.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/riseitG/docker-TwitchDownloader/main/unraid/icon.png</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="WebUI-Port" Target="8080" Default="8080" Mode="tcp" Description="Port der Weboberfläche" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Downloads" Target="/output" Default="/mnt/user/downloads/twitch" Mode="rw" Description="Hier landen VODs, Clips, Chats und Renders" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/downloads/twitch</Config>
+  <Config Name="AppData" Target="/config" Default="/mnt/user/appdata/twitchdownloader" Mode="rw" Description="Einstellungen, Auftragsverlauf, Temp-Dateien und eigene Schriftarten (/config/fonts)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/twitchdownloader</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID für erstellte Dateien (Unraid: 99 = nobody)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID für erstellte Dateien (Unraid: 100 = users)" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="UMASK" Target="UMASK" Default="000" Mode="" Description="Umask für erstellte Dateien" Type="Variable" Display="advanced" Required="false" Mask="false">000</Config>
+  <Config Name="Web-Benutzername" Target="WEB_USERNAME" Default="" Mode="" Description="Optional: Benutzername für Login (zusammen mit Passwort setzen)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Web-Passwort" Target="WEB_PASSWORD" Default="" Mode="" Description="Optional: Passwort für Login" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+</Container>

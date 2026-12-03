@@ -1,0 +1,18 @@
+# Lokales Testen / Betrieb ohne Unraid-Template
+services:
+  twitchdownloader:
+    image: ghcr.io/riseitg/docker-twitchdownloader:latest
+    # build: .        # stattdessen lokal bauen
+    container_name: twitchdownloader
+    ports:
+      - "8080:8080"
+    environment:
+      - PUID=99
+      - PGID=100
+      - UMASK=000
+      # - WEB_USERNAME=admin
+      # - WEB_PASSWORD=geheim
+    volumes:
+      - ./config:/config
+      - ./output:/output
+    restart: unless-stopped

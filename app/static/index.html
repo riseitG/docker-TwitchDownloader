@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwitchDownloader</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><img src="icon.png" alt=""><div><strong>TwitchDownloader</strong><span>Web</span></div></div>
+  <nav>
+    <div class="nav-group">Herunterladen</div>
+    <a href="#vod" data-page="vod"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM8 20h8M12 16v4"/></svg>VOD</a>
+    <a href="#clip" data-page="clip"><svg viewBox="0 0 24 24"><path d="M6 4l12 8-12 8z"/></svg>Clip</a>
+    <a href="#chat" data-page="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg>Chat</a>
+    <div class="nav-group">Chat-Werkzeuge</div>
+    <a href="#update" data-page="update"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>Chat-Updater</a>
+    <a href="#render" data-page="render"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM7 10h6M7 14h10"/></svg>Chat-Render</a>
+    <div class="nav-group">Verwaltung</div>
+    <a href="#queue" data-page="queue"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Warteschlange<span class="badge" id="queue-badge" hidden>0</span></a>
+    <a href="#files" data-page="files"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v11H3z"/></svg>Dateien</a>
+    <a href="#settings" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Einstellungen</a>
+  </nav>
+  <div class="sidebar-foot">CLI <span id="cli-version">–</span><br><a href="https://github.com/lay295/TwitchDownloader" target="_blank" rel="noopener">lay295/TwitchDownloader</a></div>
+</aside>
+
+<main>
+<!-- ============================================================ VOD -->
+<section class="page" id="page-vod">
+  <header class="page-head">
+    <h1>VOD herunterladen</h1>
+    <div class="seg" data-seg="vod"><button data-mode="single" class="active">Einzeln</button><button data-mode="bulk">Mehrere</button></div>
+  </header>
+  <div data-mode-panel="vod-single">
+    <div class="card url-bar">
+      <input id="vod-url" type="text" placeholder="https://www.twitch.tv/videos/123456789 oder VOD-ID">
+      <button class="btn primary" id="vod-fetch">Info abrufen</button>
+    </div>
+    <div class="grid2" id="vod-body" hidden>
+      <div class="card info-card" id="vod-info"></div>
+      <div class="card" id="vod-form">
+        <h3>Download-Optionen</h3>
+        <label>Qualität<select id="vod-quality" data-opt="quality"></select></label>
+        <div class="trim">
+          <label class="check"><input type="checkbox" id="vod-trim-start"> Start kürzen</label>
+          <input type="text" id="vod-start" data-opt="beginning" data-if="vod-trim-start" placeholder="0:00:00" value="0:00:00">
+          <label class="check"><input type="checkbox" id="vod-trim-end"> Ende kürzen</label>
+          <input type="text" id="vod-end" data-opt="ending" data-if="vod-trim-end" placeholder="0:00:00">
+        </div>
+        <div class="row3">
+          <label>Threads<input type="number" min="1" max="32" value="4" data-opt="threads"></label>
+          <label>Limit KiB/s/Thread<input type="number" min="-1" value="-1" data-opt="bandwidth" title="-1 = unbegrenzt"></label>
+          <label>Trim-Modus<select data-opt="trim-mode"><option value="Exact">Exakt</option><option value="Safe">Sicher</option></select></label>
+        </div>
+        <label>Dateiname<div class="suffix"><input type="text" id="vod-filename"><span id="vod-ext">.mp4</span></div></label>
+        <div class="chain">
+          <label class="check"><input type="checkbox" id="vod-with-chat"> Chat ebenfalls herunterladen (JSON mit Emotes)</label>
+          <label class="check indent"><input type="checkbox" id="vod-render" disabled> danach Chat rendern (Standard-Render-Einstellungen)</label>
+        </div>
+        <button class="btn primary wide" id="vod-queue">Zur Warteschlange hinzufügen</button>
+      </div>
+    </div>
+  </div>
+  <div data-mode-panel="vod-bulk" hidden>
+    <div class="card" id="vod-bulk-form">
+      <h3>Mehrere VODs</h3>
+      <p class="muted">Eine URL oder ID pro Zeile. Dateinamen werden aus der Vorlage in den Einstellungen erzeugt.</p>
+      <textarea id="vod-bulk-urls" rows="8" placeholder="https://www.twitch.tv/videos/...&#10;https://www.twitch.tv/videos/..."></textarea>
+      <div class="row3">
+        <label>Bevorzugte Qualität<input type="text" data-opt="quality" placeholder="leer = beste, z.B. 1080p60"></label>
+        <label>Threads<input type="number" min="1" max="32" value="4" data-opt="threads"></label>
+        <label>Limit KiB/s/Thread<input type="number" min="-1" value="-1" data-opt="bandwidth"></label>
+      </div>
+      <div class="chain">
+        <label class="check"><input type="checkbox" id="vod-bulk-chat"> Chats ebenfalls herunterladen</label>
+        <label class="check indent"><input type="checkbox" id="vod-bulk-render" disabled> danach Chats rendern</label>
+      </div>
+      <button class="btn primary wide" id="vod-bulk-queue">Alle zur Warteschlange hinzufügen</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ CLIP -->
+<section class="page" id="page-clip">
+  <header class="page-head">
+    <h1>Clip herunterladen</h1>
+    <div class="seg" data-seg="clip"><button data-mode="single" class="active">Einzeln</button><button data-mode="bulk">Mehrere</button></div>
+  </header>
+  <div data-mode-panel="clip-single">
+    <div class="card url-bar">
+      <input id="clip-url" type="text" placeholder="https://clips.twitch.tv/... oder Clip-Slug">
+      <button class="btn primary" id="clip-fetch">Info abrufen</button>
+    </div>
+    <div class="grid2" id="clip-body" hidden>
+      <div class="card info-card" id="clip-info"></div>
+      <div class="card" id="clip-form">
+        <h3>Download-Optionen</h3>
+        <label>Qualität<select id="clip-quality" data-opt="quality"></select></label>
+        <label>Limit KiB/s<input type="number" min="-1" value="-1" data-opt="bandwidth"></label>
+        <label class="check"><input type="checkbox" checked data-opt="encode-metadata"> Metadaten einbetten (FFmpeg)</label>
+        <label>Dateiname<div class="suffix"><input type="text" id="clip-filename"><span>.mp4</span></div></label>
+        <div class="chain">
+          <label class="check"><input type="checkbox" id="clip-with-chat"> Chat ebenfalls herunterladen</label>
+          <label class="check indent"><input type="checkbox" id="clip-render" disabled> danach Chat rendern</label>
+        </div>
+        <button class="btn primary wide" id="clip-queue">Zur Warteschlange hinzufügen</button>
+      </div>
+    </div>
+  </div>
+  <div data-mode-panel="clip-bulk" hidden>
+    <div class="card" id="clip-bulk-form">
+      <h3>Mehrere Clips</h3>
+      <p class="muted">Eine URL oder ein Slug pro Zeile.</p>
+      <textarea id="clip-bulk-urls" rows="8" placeholder="https://clips.twitch.tv/...&#10;https://www.twitch.tv/kanal/clip/..."></textarea>
+      <div class="row3">
+        <label>Bevorzugte Qualität<input type="text" data-opt="quality" placeholder="leer = beste"></label>
+        <label>Limit KiB/s<input type="number" min="-1" value="-1" data-opt="bandwidth"></label>
+        <label class="check pad"><input type="checkbox" checked data-opt="encode-metadata"> Metadaten</label>
+      </div>
+      <button class="btn primary wide" id="clip-bulk-queue">Alle zur Warteschlange hinzufügen</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ CHAT DOWNLOAD -->
+<section class="page" id="page-chat">
+  <header class="page-head"><h1>Chat herunterladen</h1></header>
+  <div class="card url-bar">
+    <input id="chat-url" type="text" placeholder="VOD- oder Clip-URL / ID">
+    <button class="btn primary" id="chat-fetch">Info abrufen</button>
+  </div>
+  <div class="grid2" id="chat-body" hidden>
+    <div class="card info-card" id="chat-info"></div>
+    <div class="card" id="chat-form">
+      <h3>Chat-Optionen</h3>
+      <div class="row2">
+        <label>Format<select id="chat-format"><option value=".json">JSON (zum Rendern)</option><option value=".html">HTML</option><option value=".txt">Text</option></select></label>
+        <label data-show="chat-json">Kompression<select data-opt="compression"><option value="None">Keine</option><option value="Gzip">Gzip</option></select></label>
+        <label data-show="chat-txt" hidden>Zeitstempel<select data-opt="timestamp-format"><option value="Relative">Relativ</option><option value="Utc">UTC</option><option value="UtcFull">UTC (voll)</option><option value="None">Keine</option></select></label>
+      </div>
+      <div class="trim" data-show="chat-vod">
+        <label class="check"><input type="checkbox" id="chat-trim-start"> Start kürzen</label>
+        <input type="text" data-opt="beginning" data-if="chat-trim-start" value="0:00:00">
+        <label class="check"><input type="checkbox" id="chat-trim-end"> Ende kürzen</label>
+        <input type="text" id="chat-end" data-opt="ending" data-if="chat-trim-end">
+      </div>
+      <div class="checks">
+        <label class="check"><input type="checkbox" checked data-opt="embed-images" id="chat-embed"> Bilder einbetten</label>
+        <label class="check"><input type="checkbox" checked data-opt="bttv"> BTTV</label>
+        <label class="check"><input type="checkbox" checked data-opt="ffz"> FFZ</label>
+        <label class="check"><input type="checkbox" checked data-opt="stv"> 7TV</label>
+      </div>
+      <label>Threads<input type="number" min="1" max="32" value="4" data-opt="threads"></label>
+      <label>Dateiname<div class="suffix"><input type="text" id="chat-filename"><span id="chat-ext">.json</span></div></label>
+      <label class="check" data-show="chat-json"><input type="checkbox" id="chat-render"> danach Chat rendern (Standard-Render-Einstellungen)</label>
+      <button class="btn primary wide" id="chat-queue">Zur Warteschlange hinzufügen</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ CHAT UPDATE -->
+<section class="page" id="page-update">
+  <header class="page-head"><h1>Chat-Updater</h1></header>
+  <p class="muted lead">Fehlende Emotes/Badges in eine Chat-JSON einbetten, kürzen oder in HTML/Text umwandeln.</p>
+  <div class="card" id="update-form">
+    <div class="file-pick">
+      <label>Chat-Datei<select id="update-input" class="chatfile-select"></select></label>
+      <button class="btn" data-refresh-chatfiles title="Liste aktualisieren">↻</button>
+      <label class="btn">Hochladen<input type="file" accept=".json,.gz" data-upload="update-input" hidden></label>
+    </div>
+    <div class="row3">
+      <label>Format<select id="update-format"><option value=".json">JSON</option><option value=".html">HTML</option><option value=".txt">Text</option></select></label>
+      <label data-show="update-json">Kompression<select data-opt="compression"><option value="None">Keine</option><option value="Gzip">Gzip</option></select></label>
+      <label data-show="update-txt" hidden>Zeitstempel<select data-opt="timestamp-format"><option value="Relative">Relativ</option><option value="Utc">UTC</option><option value="None">Keine</option></select></label>
+    </div>
+    <div class="checks">
+      <label class="check"><input type="checkbox" data-opt="embed-missing" checked> Fehlende einbetten</label>
+      <label class="check"><input type="checkbox" data-opt="replace-embeds"> Alle Einbettungen ersetzen</label>
+      <label class="check"><input type="checkbox" checked data-opt="bttv"> BTTV</label>
+      <label class="check"><input type="checkbox" checked data-opt="ffz"> FFZ</label>
+      <label class="check"><input type="checkbox" checked data-opt="stv"> 7TV</label>
+    </div>
+    <div class="trim">
+      <label class="check"><input type="checkbox" id="update-trim-start"> Start kürzen</label>
+      <input type="text" data-opt="beginning" data-if="update-trim-start" value="0:00:00">
+      <label class="check"><input type="checkbox" id="update-trim-end"> Ende kürzen</label>
+      <input type="text" data-opt="ending" data-if="update-trim-end" value="0:00:00">
+    </div>
+    <label>Dateiname<div class="suffix"><input type="text" id="update-filename"><span id="update-ext">.json</span></div></label>
+    <button class="btn primary wide" id="update-queue">Zur Warteschlange hinzufügen</button>
+  </div>
+</section>
+
+<!-- ============================================================ CHAT RENDER -->
+<section class="page" id="page-render">
+  <header class="page-head"><h1>Chat-Render</h1>
+    <div class="head-actions">
+      <button class="btn" id="render-reset">Zurücksetzen</button>
+      <button class="btn" id="render-save-default">Als Standard speichern</button>
+    </div>
+  </header>
+  <div class="card">
+    <div class="file-pick">
+      <label>Chat-Datei (JSON)<select id="render-input" class="chatfile-select"></select></label>
+      <button class="btn" data-refresh-chatfiles title="Liste aktualisieren">↻</button>
+      <label class="btn">Hochladen<input type="file" accept=".json,.gz" data-upload="render-input" hidden></label>
+    </div>
+    <div class="row3">
+      <label>Dateiname<input type="text" id="render-filename"></label>
+      <label>Container<select id="render-container"><option value=".mp4">MP4</option><option value=".mkv">MKV</option><option value=".webm">WEBM</option><option value=".mov">MOV</option></select></label>
+      <label>Codec<select id="render-codec"></select></label>
+    </div>
+  </div>
+
+  <div class="tabs" id="render-tabs">
+    <button data-tab="general" class="active">Allgemein</button>
+    <button data-tab="look">Schrift &amp; Farben</button>
+    <button data-tab="content">Inhalt</button>
+    <button data-tab="video">Video</button>
+    <button data-tab="scale">Skalierung</button>
+    <button data-tab="filter">Filter</button>
+  </div>
+  <div class="card" id="render-form">
+    <div data-tab-panel="general">
+      <div class="row4">
+        <label>Breite<input type="number" min="50" value="350" data-opt="chat-width"></label>
+        <label>Höhe<input type="number" min="50" value="600" data-opt="chat-height"></label>
+        <label>Framerate<input type="number" min="1" max="240" value="30" data-opt="framerate"></label>
+        <label>Update-Rate (s)<input type="number" min="0" step="0.05" value="0.2" data-opt="update-rate"></label>
+      </div>
+      <div class="trim">
+        <label class="check"><input type="checkbox" id="render-trim-start"> Start kürzen</label>
+        <input type="text" data-opt="beginning" data-if="render-trim-start" value="0:00:00">
+        <label class="check"><input type="checkbox" id="render-trim-end"> Ende kürzen</label>
+        <input type="text" data-opt="ending" data-if="render-trim-end" value="0:00:00">
+      </div>
+      <div class="checks">
+        <label class="check"><input type="checkbox" data-opt="timestamp"> Zeitstempel</label>
+        <label class="check"><input type="checkbox" checked data-opt="badges"> Badges</label>
+        <label class="check"><input type="checkbox" data-opt="avatars"> Avatare</label>
+        <label class="check"><input type="checkbox" checked data-opt="sub-messages"> Sub-Nachrichten</label>
+        <label class="check"><input type="checkbox" data-opt="alternate-backgrounds"> Abwechselnde Hintergründe</label>
+        <label class="check"><input type="checkbox" checked data-opt="readable-colors"> Lesbare Farben</label>
+        <label class="check"><input type="checkbox" data-opt="dispersion" title="Versucht die echten Sendezeiten wiederherzustellen"> Dispersion</label>
+        <label class="check"><input type="checkbox" data-opt="offline" title="Nur eingebettete Daten verwenden"> Offline</label>
+      </div>
+    </div>
+    <div data-tab-panel="look" hidden>
+      <div class="row3">
+        <label>Schriftart<select data-opt="font" id="render-font"><option>Inter Embedded</option></select></label>
+        <label>Schriftgröße<input type="number" min="4" value="12" data-opt="font-size"></label>
+        <label>Emoji-Stil<select data-opt="emoji-vendor"><option value="notocolor">Google (Noto Color)</option><option value="twemoji">Twitter (Twemoji)</option><option value="none">Keine</option></select></label>
+      </div>
+      <div class="row3">
+        <label>Nachricht-Stil<select data-opt="message-fontstyle"><option value="normal">Normal</option><option value="bold">Fett</option><option value="italic">Kursiv</option><option value="bolditalic">Fett kursiv</option></select></label>
+        <label>Benutzername-Stil<select data-opt="username-fontstyle"><option value="bold">Fett</option><option value="normal">Normal</option><option value="italic">Kursiv</option><option value="bolditalic">Fett kursiv</option></select></label>
+        <div class="row2 nested">
+          <label class="check pad"><input type="checkbox" data-opt="outline"> Umrandung</label>
+          <label>Stärke<input type="number" min="1" value="4" data-opt="outline-size"></label>
+        </div>
+      </div>
+      <div class="row4 colors">
+        <label>Hintergrund<span class="color"><input type="color" data-color-for="background-color"><input type="text" value="#111111" data-opt="background-color"></span></label>
+        <label>Alt. Hintergrund<span class="color"><input type="color" data-color-for="alt-background-color"><input type="text" value="#191919" data-opt="alt-background-color"></span></label>
+        <label>Nachrichtenfarbe<span class="color"><input type="color" data-color-for="message-color"><input type="text" value="#ffffff" data-opt="message-color"></span></label>
+        <label>Hervorhebung<span class="color"><input type="color" data-color-for="highlight-user-color"><input type="text" value="#C8FF0059" data-opt="highlight-user-color"></span></label>
+      </div>
+      <p class="muted small">Farben als #RRGGBB oder #AARRGGBB. Eigene Schriftarten: .ttf/.otf in <code>/config/fonts</code> ablegen und Container neu starten.</p>
+    </div>
+    <div data-tab-panel="content" hidden>
+      <div class="checks">
+        <label class="check"><input type="checkbox" checked data-opt="bttv"> BTTV-Emotes</label>
+        <label class="check"><input type="checkbox" checked data-opt="ffz"> FFZ-Emotes</label>
+        <label class="check"><input type="checkbox" checked data-opt="stv"> 7TV-Emotes</label>
+        <label class="check"><input type="checkbox" checked data-opt="allow-unlisted-emotes"> Ungelistete 7TV-Emotes</label>
+      </div>
+      <h4>Badges ausblenden</h4>
+      <div class="checks" id="badge-bits">
+        <label class="check"><input type="checkbox" value="2"> Broadcaster</label>
+        <label class="check"><input type="checkbox" value="4"> Moderator</label>
+        <label class="check"><input type="checkbox" value="8"> VIP</label>
+        <label class="check"><input type="checkbox" value="16"> Subscriber</label>
+        <label class="check"><input type="checkbox" value="32"> Predictions</label>
+        <label class="check"><input type="checkbox" value="64"> Ohne Audio/Video</label>
+        <label class="check"><input type="checkbox" value="128"> Prime Gaming</label>
+        <label class="check"><input type="checkbox" value="1"> Sonstige</label>
+      </div>
+      <input type="hidden" data-opt="badge-filter" id="badge-filter" value="0">
+    </div>
+    <div data-tab-panel="video" hidden>
+      <div class="checks">
+        <label class="check"><input type="checkbox" data-opt="generate-mask"> Maske erzeugen</label>
+        <label class="check"><input type="checkbox" data-opt="sharpening"> Schärfen (ab Schriftgröße 24)</label>
+        <label class="check"><input type="checkbox" data-opt="skip-drive-waiting"> Nicht auf Laufwerk warten</label>
+      </div>
+      <label>FFmpeg Eingabe-Argumente<textarea rows="2" data-opt="input-args" id="render-input-args" placeholder="leer = Standard"></textarea></label>
+      <label>FFmpeg Ausgabe-Argumente<textarea rows="2" data-opt="output-args" id="render-output-args"></textarea></label>
+      <p class="muted small">Platzhalter: {fps} {height} {width} {save_path} {max_int} {pix_fmt}. Wird beim Codec-Wechsel überschrieben.</p>
+    </div>
+    <div data-tab-panel="scale" hidden>
+      <div class="row4" id="scale-fields"></div>
+    </div>
+    <div data-tab-panel="filter" hidden>
+      <label>Benutzer ignorieren<input type="text" data-opt="ignore-users" placeholder="Nightbot, StreamElements"></label>
+      <label>Nachrichten mit diesen Wörtern ausblenden<input type="text" data-opt="ban-words" placeholder="wort1, wort2"></label>
+      <label>Benutzer hervorheben<input type="text" data-opt="highlight-users" placeholder="name1, name2"></label>
+      <p class="muted small">Kommagetrennt, Groß-/Kleinschreibung egal.</p>
+    </div>
+  </div>
+  <button class="btn primary wide" id="render-queue">Rendern</button>
+</section>
+
+<!-- ============================================================ QUEUE -->
+<section class="page" id="page-queue">
+  <header class="page-head"><h1>Warteschlange</h1>
+    <div class="head-actions">
+      <div class="seg" id="queue-filter"><button data-filter="all" class="active">Alle</button><button data-filter="active">Aktiv</button><button data-filter="done">Fertig</button><button data-filter="failed">Fehler</button></div>
+      <button class="btn" id="queue-clear">Erledigte entfernen</button>
+    </div>
+  </header>
+  <div id="queue-list"></div>
+  <div class="empty" id="queue-empty">Keine Aufträge. Füge oben links einen Download hinzu.</div>
+</section>
+
+<!-- ============================================================ FILES -->
+<section class="page" id="page-files">
+  <header class="page-head"><h1>Dateien</h1>
+    <div class="head-actions"><span class="muted" id="files-free"></span><button class="btn" id="files-refresh">↻</button></div>
+  </header>
+  <div class="crumbs" id="files-crumbs"></div>
+  <div class="card flush"><table class="files"><thead><tr><th>Name</th><th>Größe</th><th>Geändert</th><th></th></tr></thead><tbody id="files-body"></tbody></table></div>
+</section>
+
+<!-- ============================================================ SETTINGS -->
+<section class="page" id="page-settings">
+  <header class="page-head"><h1>Einstellungen</h1></header>
+  <form id="settings-form" class="settings">
+    <div class="card">
+      <h3>Allgemein</h3>
+      <label>Wenn Datei bereits existiert<select name="collision"><option value="Rename">Umbenennen</option><option value="Overwrite">Überschreiben</option><option value="Exit">Überspringen</option></select></label>
+      <label>OAuth-Token (für Sub-Only-VODs)<span class="pw"><input type="password" name="oauth" autocomplete="off" placeholder="optional"><button type="button" class="btn small" data-toggle-pw>👁</button></span></label>
+      <p class="muted small">Den Token niemals weitergeben. Anleitung siehe README des Original-Projekts.</p>
+      <label>Temp-/Cache-Ordner (im Container)<input type="text" name="temp_path"></label>
+      <button type="button" class="btn" id="cache-clear">Cache leeren</button>
+    </div>
+    <div class="card">
+      <h3>Unterordner im Download-Verzeichnis</h3>
+      <div class="row2">
+        <label>VODs<input type="text" name="folders.videodownload"></label>
+        <label>Clips<input type="text" name="folders.clipdownload"></label>
+        <label>Chats<input type="text" name="folders.chatdownload"></label>
+        <label>Aktualisierte Chats<input type="text" name="folders.chatupdate"></label>
+        <label>Renders<input type="text" name="folders.chatrender"></label>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Dateinamen-Vorlagen</h3>
+      <p class="muted small">Platzhalter: [title] [id] [channel] [login] [game] [date] [time] [length] [views]</p>
+      <label>VOD<input type="text" name="templates.vod"></label>
+      <label>Clip<input type="text" name="templates.clip"></label>
+      <label>Chat<input type="text" name="templates.chat"></label>
+    </div>
+    <div class="card">
+      <h3>Gleichzeitige Aufträge</h3>
+      <div class="row3">
+        <label>VOD<input type="number" min="1" max="20" name="limits.videodownload"></label>
+        <label>Clip<input type="number" min="1" max="20" name="limits.clipdownload"></label>
+        <label>Chat-Download<input type="number" min="1" max="20" name="limits.chatdownload"></label>
+        <label>Chat-Update<input type="number" min="1" max="20" name="limits.chatupdate"></label>
+        <label>Chat-Render<input type="number" min="1" max="20" name="limits.chatrender"></label>
+      </div>
+    </div>
+    <div class="form-actions"><button class="btn primary" type="submit">Speichern</button></div>
+  </form>
+</section>
+</main>
+
+<dialog id="log-dialog">
+  <header><h3 id="log-title">Log</h3><button class="btn small" id="log-close">✕</button></header>
+  <code id="log-command"></code>
+  <pre id="log-body"></pre>
+</dialog>
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
