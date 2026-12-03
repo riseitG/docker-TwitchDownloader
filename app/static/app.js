@@ -605,6 +605,7 @@ function fileRow(e, depth) {
       <td class="num">${e.dir ? '' : fmtSize(e.size)}</td>
       <td class="num">${fmtDate(e.mtime)}</td>
       <td class="actions">${e.dir ? '' : `<a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}" draggable="false">Download</a>`}
+        <button class="btn small" data-rename="${esc(e.path)}">Umbenennen</button>
         <button class="btn small danger" data-delete="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">Löschen</button></td>
     </tr>`;
 }
@@ -649,6 +650,8 @@ $('#page-files').addEventListener('click', async (e) => {
   if (toggle) { e.preventDefault(); return toggleDir(toggle.dataset.toggle); }
   const nav = e.target.closest('[data-path]');
   if (nav) { e.preventDefault(); return loadFiles(nav.dataset.path); }
+  const ren = e.target.closest('[data-rename]');
+  if (ren) return renameEntry(ren.dataset.rename);
   const del = e.target.closest('[data-delete]');
   if (del) {
     const what = del.dataset.dir ? 'Ordner samt Inhalt' : 'Datei';
@@ -666,6 +669,28 @@ $('#files-mkdir').onclick = async () => {
     loadFiles(state.filesPath);
   } catch (err) { toast(err.message, 'error'); }
 };
+
+// Keep unfolded folders unfolded after a folder was moved or renamed.
+function remapExpanded(oldPath, newPath) {
+  for (const p of [...state.expanded]) {
+    if (oldPath !== '' && isInside(p, oldPath)) {
+      state.expanded.delete(p);
+      state.expanded.add(newPath + p.slice(oldPath.length));
+    }
+  }
+}
+
+async function renameEntry(path) {
+  const oldName = path.split('/').pop();
+  const name = prompt('Neuer Name:', oldName);
+  if (name == null || !name.trim() || name.trim() === oldName) return;
+  try {
+    const res = await api('/api/files/rename', { method: 'POST', body: { path, name: name.trim() } });
+    remapExpanded(path, res.path);
+    toast(`Umbenannt in „${res.path.split('/').pop()}“`, 'ok');
+  } catch (err) { toast(err.message, 'error'); }
+  loadFiles(state.filesPath);
+}
 
 /* ---------- drag & drop to move files and folders ---------- */
 let dragging = null;
@@ -731,13 +756,7 @@ $('#page-files').addEventListener('drop', async (e) => {
   if (!t || !canDrop(src, t.dest)) return;
   try {
     const res = await api('/api/files/move', { method: 'POST', body: { src, dest_dir: t.dest } });
-    // keep moved folders (and their unfolded subfolders) unfolded at the new place
-    for (const p of [...state.expanded]) {
-      if (isInside(p, src) && src !== '') {
-        state.expanded.delete(p);
-        state.expanded.add(res.path + p.slice(src.length));
-      }
-    }
+    remapExpanded(src, res.path);
     if (t.dest !== state.filesPath && isInside(t.dest, state.filesPath)) state.expanded.add(t.dest);
     toast(`„${src.split('/').pop()}“ verschoben nach ${t.dest ? `/${t.dest}` : 'Downloads'}`, 'ok');
   } catch (err) { toast(err.message, 'error'); }

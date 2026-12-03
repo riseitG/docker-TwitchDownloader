@@ -510,6 +510,34 @@ async def move_file(req: MoveRequest):
     return {"path": config.rel_to_output(target), "moved": True}
 
 
+class RenameRequest(BaseModel):
+    path: str
+    name: str
+
+
+@app.post("/api/files/rename")
+async def rename_file(req: RenameRequest):
+    src = _resolve(req.path)
+    if src == config.OUTPUT_DIR.resolve():
+        bad_request(ValueError("Der Hauptordner kann nicht umbenannt werden"))
+    if not src.exists():
+        raise HTTPException(404, "Nicht gefunden")
+    raw = req.name.strip()
+    name = config.sanitize_filename(raw)
+    if not raw or raw in (".", "..") or "/" in raw or "\\" in raw or name.startswith("."):
+        bad_request(ValueError("Ungültiger Name (keine / \\ und nicht mit . beginnen)"))
+    if name == src.name:
+        return {"path": config.rel_to_output(src), "renamed": False}
+    target = src.parent / name
+    # allow changing only upper/lower case on case-insensitive file systems
+    if target.exists() and not (name.lower() == src.name.lower()):
+        raise HTTPException(409, f"„{name}“ existiert bereits")
+    if _in_use(src):
+        raise HTTPException(409, "Wird gerade von einem laufenden oder wartenden Auftrag verwendet")
+    src.rename(target)
+    return {"path": config.rel_to_output(target), "renamed": True}
+
+
 @app.post("/api/files/mkdir")
 async def make_dir(req: MkdirRequest):
     parent = _resolve(req.parent)

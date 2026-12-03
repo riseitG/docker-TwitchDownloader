@@ -107,6 +107,12 @@ jobs:
             http://localhost:8080/api/files/move)" = 400
           curl -fsS -H "$J" -d '{"src":"ziel/unter","dest_dir":""}' http://localhost:8080/api/files/move
           curl -fsS "http://localhost:8080/api/files?path=unter" | grep -q '"datei.txt"'
+          # rename a file and a folder, refuse names with slashes
+          curl -fsS -H "$J" -d '{"path":"unter/datei.txt","name":"umbenannt.txt"}' http://localhost:8080/api/files/rename
+          curl -fsS -H "$J" -d '{"path":"unter","name":"ordner neu"}' http://localhost:8080/api/files/rename
+          curl -fsS "http://localhost:8080/api/files?path=ordner%20neu" | grep -q '"umbenannt.txt"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$J" -d '{"path":"ziel","name":"../weg"}' \
+            http://localhost:8080/api/files/rename)" = 400
           echo
           # CLI must start as the unprivileged Unraid user
           docker exec -u 99:100 td sh -c '/app/bin/TwitchDownloaderCLI --help > /tmp/help.txt 2>&1 || true; cat /tmp/help.txt; grep -qi videodownload /tmp/help.txt'
