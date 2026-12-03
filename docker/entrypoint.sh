@@ -27,6 +27,11 @@ if [ "$(id -u)" = "0" ]; then
   chown "$PUID:$PGID" "$CONFIG_DIR" "$CONFIG_DIR/fonts" /tmp/.net 2>/dev/null || true
   find "$CONFIG_DIR" -maxdepth 1 -type f -name '*.json' -exec chown "$PUID:$PGID" {} + 2>/dev/null || true
   [ -d "$CONFIG_DIR/temp" ] && chown "$PUID:$PGID" "$CONFIG_DIR/temp" 2>/dev/null || true
+  # The download folder must be writable for the app user; fix only its top level, never recursively.
+  if ! setpriv --reuid="$PUID" --regid="$PGID" --clear-groups test -w "$OUTPUT_DIR"; then
+    echo "$OUTPUT_DIR ist für UID $PUID nicht beschreibbar, setze Besitzer auf $PUID:$PGID"
+    chown "$PUID:$PGID" "$OUTPUT_DIR" || echo "WARNUNG: Konnte Besitzer von $OUTPUT_DIR nicht ändern"
+  fi
   echo "Running as UID $PUID / GID $PGID"
   run_app setpriv --reuid="$PUID" --regid="$PGID" --clear-groups env HOME="$CONFIG_DIR"
 else

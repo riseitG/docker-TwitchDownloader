@@ -38,7 +38,7 @@ jobs:
       changed: ${{ steps.upstream.outputs.changed }}
       build: ${{ steps.upstream.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Neueste Upstream-Version ermitteln
         id: upstream
@@ -62,7 +62,7 @@ jobs:
     if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Image-Namen bestimmen
         id: meta
@@ -88,6 +88,8 @@ jobs:
 
       - name: Smoke-Test
         run: |
+          set -x
+          trap 'echo "::group::Container-Log"; docker logs td; echo "::endgroup::"' ERR
           docker run -d --name td -p 8080:8080 td-test:latest
           for i in $(seq 1 40); do curl -fs http://localhost:8080/api/health && break; sleep 1; done
           echo; curl -fsS http://localhost:8080/api/version; echo
@@ -113,6 +115,8 @@ jobs:
 
       - name: Login-Test
         run: |
+          set -x
+          trap 'echo "::group::Container-Log"; docker logs td-auth; echo "::endgroup::"' ERR
           docker run -d --name td-auth -p 8081:8080 -e WEB_USERNAME=tester -e WEB_PASSWORD='s3cret pw' td-test:latest
           for i in $(seq 1 40); do curl -fs http://localhost:8081/api/health && break; sleep 1; done
           echo
@@ -179,7 +183,7 @@ jobs:
     if: needs.check.outputs.changed == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: main
       - name: Gebaute Upstream-Version festhalten
