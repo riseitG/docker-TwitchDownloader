@@ -123,7 +123,9 @@ jobs:
         run: |
           set -x
           trap 'echo "::group::Container-Log"; docker logs td-auth; echo "::endgroup::"' ERR
-          docker run -d --name td-auth -p 8081:8080 -e WEB_USERNAME=tester -e WEB_PASSWORD='s3cret pw' td-test:latest
+          mkdir -p "$RUNNER_TEMP/tdtemp"
+          docker run -d --name td-auth -p 8081:8080 -e WEB_USERNAME=tester -e WEB_PASSWORD='s3cret pw' \
+            -v "$RUNNER_TEMP/tdtemp:/temp" td-test:latest
           for i in $(seq 1 40); do curl -fs http://localhost:8081/api/health && break; sleep 1; done
           echo
           # not logged in: API blocked, page redirects to login
@@ -138,6 +140,9 @@ jobs:
             -d '{"username":"tester","password":"s3cret pw"}' http://localhost:8081/api/login
           echo
           curl -fsS -b /tmp/jar http://localhost:8081/api/settings > /dev/null
+          # a mapped /temp volume is used automatically, without one it is /config/temp
+          curl -fsS -b /tmp/jar http://localhost:8081/api/settings | grep -q '"temp_effective":"/temp"'
+          curl -fsS http://localhost:8080/api/settings | grep -q '"temp_effective":"/config/temp"'
           curl -fsS -b /tmp/jar http://localhost:8081/ | grep -q "TwitchDownloader"
           # admin creates a normal user
           curl -fsS -b /tmp/jar -H 'Content-Type: application/json' \

@@ -27,6 +27,11 @@ if [ "$(id -u)" = "0" ]; then
   chown "$PUID:$PGID" "$CONFIG_DIR" "$CONFIG_DIR/fonts" /tmp/.net 2>/dev/null || true
   find "$CONFIG_DIR" -maxdepth 1 -type f -name '*.json' -exec chown "$PUID:$PGID" {} + 2>/dev/null || true
   [ -d "$CONFIG_DIR/temp" ] && chown "$PUID:$PGID" "$CONFIG_DIR/temp" 2>/dev/null || true
+  # optional temp/cache volume (e.g. on the array instead of the SSD); top level only
+  if [ -d "${TEMP_DIR:-/temp}" ] && ! setpriv --reuid="$PUID" --regid="$PGID" --clear-groups test -w "${TEMP_DIR:-/temp}"; then
+    echo "${TEMP_DIR:-/temp} ist für UID $PUID nicht beschreibbar, setze Besitzer auf $PUID:$PGID"
+    chown "$PUID:$PGID" "${TEMP_DIR:-/temp}" || echo "WARNUNG: Konnte Besitzer von ${TEMP_DIR:-/temp} nicht ändern"
+  fi
   # The download folder must be writable for the app user; fix only its top level, never recursively.
   if ! setpriv --reuid="$PUID" --regid="$PGID" --clear-groups test -w "$OUTPUT_DIR"; then
     echo "$OUTPUT_DIR ist für UID $PUID nicht beschreibbar, setze Besitzer auf $PUID:$PGID"

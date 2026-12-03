@@ -46,7 +46,8 @@ The template only needs to be installed once. Later image updates show up in Unr
 | Target | Purpose |
 |---|---|
 | `/output` | Downloads. Subfolders `vods/`, `clips/`, `chats/`, `renders/` and `uploads/` (configurable) |
-| `/config` | `settings.json`, job history, `temp/` (download cache), `fonts/` for custom fonts |
+| `/config` | `settings.json`, job history, users, `fonts/` for custom fonts (and `temp/` if no `/temp` is mapped) |
+| `/temp` (optional) | Download cache. VODs sit here in full size while downloading. Map it to the array to spare the SSD. |
 
 | Variable | Default | |
 |---|---|---|
@@ -55,7 +56,7 @@ The template only needs to be installed once. Later image updates show up in Unr
 | `WEB_USERNAME` / `WEB_PASSWORD` | empty | If both are set: login page, required for all pages and the API (see below) |
 | `WEB_PORT` | `8080` | Internal port |
 
-> Tip: Large VODs are cached in `/config/temp` first. If AppData lives on a small cache pool, choose a temp folder under `/output/.temp` in **Settings**.
+> Download cache: VODs are first stored completely in the temp folder and only then written to `/output`. If `/temp` is mapped (template field **Temp/Cache**), it is used automatically; otherwise `/config/temp` (usually on the SSD). To keep the load off the SSD, point **Temp/Cache** at a share without a cache pool or at `/mnt/diskX/...`. **Settings** shows the folder in use and also accepts any other path inside the container.
 
 Custom fonts for chat renders: copy `.ttf`/`.otf` files to `/config/fonts` and restart the container.
 

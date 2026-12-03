@@ -240,10 +240,10 @@ async def users_delete(username: str, request: Request):
 # ---------------------------------------------------------------- settings
 @app.get("/api/settings")
 async def get_settings(request: Request):
-    settings = config.settings()
+    settings = {**config.settings(), "temp_effective": config.temp_path()}
     if current_user(request)["role"] != "admin":
         # normal users must not see the OAuth token
-        settings = {**settings, "oauth": ""}
+        settings["oauth"] = ""
     return settings
 
 
@@ -613,7 +613,7 @@ async def clear_cache(request: Request):
     require_admin(request)
     if manager.running_count():
         bad_request(ValueError("Während Aufträge laufen kann der Cache nicht geleert werden"))
-    temp = Path(config.settings()["temp_path"])
+    temp = Path(config.temp_path())
     removed = 0
     if temp.is_dir():
         for entry in temp.iterdir():

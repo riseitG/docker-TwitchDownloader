@@ -376,7 +376,8 @@
       <label>Wenn Datei bereits existiert<select name="collision"><option value="Rename">Umbenennen</option><option value="Overwrite">Überschreiben</option><option value="Exit">Überspringen</option></select></label>
       <label>OAuth-Token (für Sub-Only-VODs)<span class="pw"><input type="password" name="oauth" autocomplete="off" placeholder="optional"><button type="button" class="btn small" data-toggle-pw>👁</button></span></label>
       <p class="muted small">Den Token niemals weitergeben. Anleitung siehe README des Original-Projekts.</p>
-      <label>Temp-/Cache-Ordner (im Container)<input type="text" name="temp_path"></label>
+      <label>Temp-/Cache-Ordner (im Container)<input type="text" name="temp_path" placeholder="leer = automatisch"></label>
+      <p class="muted small">Hier liegen VODs während des Downloads in voller Größe. Leer = automatisch: <code>/temp</code>, wenn im Unraid-Template ein Temp-Pfad gemappt ist, sonst <code>/config/temp</code> (AppData). Aktuell verwendet: <code id="temp-effective">–</code></p>
       <button type="button" class="btn" id="cache-clear">Cache leeren</button>
     </div>
     <div class="card">

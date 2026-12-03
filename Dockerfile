@@ -19,6 +19,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WEB_PORT=8080 \
     OUTPUT_DIR=/output \
     CONFIG_DIR=/config \
+    TEMP_DIR=/temp \
     TD_CLI=/app/bin/TwitchDownloaderCLI \
     DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/.net \
     DOTNET_CLI_TELEMETRY_OPTOUT=1

@@ -44,7 +44,8 @@ Aktuelle Unraid-Versionen haben das Feld „Template Repositories“ nicht mehr.
 | Ziel | Zweck |
 |---|---|
 | `/output` | Downloads. Unterordner `vods/`, `clips/`, `chats/`, `renders/` und `uploads/` (änderbar) |
-| `/config` | `settings.json`, Auftragsverlauf, `temp/` (Download-Cache), `fonts/` für eigene Schriftarten |
+| `/config` | `settings.json`, Auftragsverlauf, Benutzer, `fonts/` für eigene Schriftarten (und `temp/`, wenn kein `/temp` gemappt ist) |
+| `/temp` (optional) | Download-Cache. VODs liegen hier während des Downloads in voller Größe. Aufs Array legen, um die SSD zu schonen. |
 
 | Variable | Standard | |
 |---|---|---|
@@ -53,7 +54,7 @@ Aktuelle Unraid-Versionen haben das Feld „Template Repositories“ nicht mehr.
 | `WEB_USERNAME` / `WEB_PASSWORD` | leer | Wenn beide gesetzt sind: Login-Seite, nötig für alle Seiten und die API (siehe unten) |
 | `WEB_PORT` | `8080` | interner Port |
 
-> Tipp: Große VODs werden zuerst in `/config/temp` zwischengespeichert. Liegt AppData auf einem kleinen Cache-Pool, in den **Einstellungen** einen Temp-Ordner unter `/output/.temp` wählen.
+> Download-Cache: VODs landen erst komplett im Temp-Ordner und werden danach nach `/output` geschrieben. Ist `/temp` gemappt (Template-Feld **Temp/Cache**), wird es automatisch genutzt, sonst `/config/temp` (meist auf der SSD). Um die SSD zu schonen, **Temp/Cache** auf einen Share ohne Cache-Pool oder auf `/mnt/diskX/...` legen. In den **Einstellungen** steht, welcher Ordner gerade verwendet wird; dort lässt sich auch jeder andere Pfad im Container eintragen.
 
 Eigene Schriftarten für Chat-Renders: `.ttf`/`.otf` nach `/config/fonts` kopieren und den Container neu starten.
 

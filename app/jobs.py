@@ -176,7 +176,7 @@ class JobManager:
         rc = -1
         try:
             Path(job["output"]).parent.mkdir(parents=True, exist_ok=True)
-            Path(config.settings()["temp_path"]).mkdir(parents=True, exist_ok=True)
+            Path(config.temp_path()).mkdir(parents=True, exist_ok=True)
             env = dict(os.environ, TERM="dumb", NO_COLOR="1")
             proc = await asyncio.create_subprocess_exec(
                 config.CLI_PATH,

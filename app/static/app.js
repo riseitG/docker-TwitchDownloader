@@ -769,6 +769,9 @@ function fillSettings(s) {
     const v = el.name.split('.').reduce((o, k) => (o ?? {})[k], s);
     el.value = v ?? '';
   }
+  // the old default /config/temp now means "automatic"
+  if ($('[name=temp_path]').value === '/config/temp') $('[name=temp_path]').value = '';
+  $('#temp-effective').textContent = s.temp_effective || '–';
 }
 $('#settings-form').addEventListener('submit', async (e) => {
   e.preventDefault();

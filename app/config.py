@@ -11,6 +11,8 @@ OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", "/output"))
 CONFIG_DIR = Path(os.environ.get("CONFIG_DIR", "/config"))
 CLI_PATH = os.environ.get("TD_CLI", "/app/bin/TwitchDownloaderCLI")
 FFMPEG_PATH = shutil.which("ffmpeg") or "/usr/bin/ffmpeg"
+TEMP_MOUNT = Path(os.environ.get("TEMP_DIR", "/temp"))
+LEGACY_TEMP = str(CONFIG_DIR / "temp")
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 JOBS_FILE = CONFIG_DIR / "jobs.json"
 
@@ -20,7 +22,8 @@ COLLISION_MODES = ("Rename", "Overwrite", "Exit")
 DEFAULTS = {
     "oauth": "",
     "collision": "Rename",
-    "temp_path": str(CONFIG_DIR / "temp"),
+    # "" = automatic: /temp if it is mapped as a volume, otherwise /config/temp
+    "temp_path": "",
     "folders": {
         "videodownload": "vods",
         "clipdownload": "clips",
@@ -92,9 +95,12 @@ def save_settings(new: dict) -> dict:
             merged["limits"][verb] = max(1, min(20, int(merged["limits"].get(verb, 1))))
         except (TypeError, ValueError):
             raise ValueError("Ungültiges Parallel-Limit")
+    merged.pop("temp_effective", None)
     temp = str(merged.get("temp_path") or "").strip()
-    if not temp.startswith("/"):
-        raise ValueError("Temp-Pfad muss absolut sein")
+    if len(temp) > 1:
+        temp = temp.rstrip("/")
+    if temp and not temp.startswith("/"):
+        raise ValueError("Temp-Pfad muss absolut sein (oder leer für automatisch)")
     merged["temp_path"] = temp
     merged["oauth"] = str(merged.get("oauth") or "").strip().removeprefix("oauth:")
     for key in ("vod", "clip", "chat"):
@@ -103,6 +109,29 @@ def save_settings(new: dict) -> dict:
         write_json_atomic(SETTINGS_FILE, merged)
         _cache = merged
     return merged
+
+
+def _is_mounted(path: Path) -> bool:
+    try:
+        with open("/proc/self/mounts", encoding="utf-8") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) > 1 and parts[1] == str(path):
+                    return True
+    except OSError:
+        pass
+    return os.path.ismount(path)
+
+
+def temp_path(current: dict | None = None) -> str:
+    """The temp/cache folder actually passed to TwitchDownloaderCLI --temp-path."""
+    chosen = str((current or settings()).get("temp_path") or "").strip()
+    # the old default (/config/temp) counts as automatic, so a newly mapped /temp is picked up
+    if chosen and chosen != LEGACY_TEMP:
+        return chosen
+    if _is_mounted(TEMP_MOUNT):
+        return str(TEMP_MOUNT)
+    return LEGACY_TEMP
 
 
 def td_version() -> str:

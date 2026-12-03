@@ -149,7 +149,7 @@ def common_args(verb: str, settings: dict) -> list[str]:
         "--log-level=Status,Info,Warning,Error",
     ]
     if verb in TEMP_VERBS:
-        args.append(f"--temp-path={settings['temp_path']}")
+        args.append(f"--temp-path={config.temp_path(settings)}")
     if verb in FFMPEG_VERBS:
         args.append(f"--ffmpeg-path={config.FFMPEG_PATH}")
     if verb == "videodownload" and settings.get("oauth"):
