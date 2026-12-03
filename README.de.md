@@ -50,12 +50,32 @@ Aktuelle Unraid-Versionen haben das Feld „Template Repositories“ nicht mehr.
 |---|---|---|
 | `PUID` / `PGID` | `99` / `100` | Besitzer der erzeugten Dateien |
 | `UMASK` | `000` | |
-| `WEB_USERNAME` / `WEB_PASSWORD` | leer | Wenn beide gesetzt sind: Login per HTTP Basic Auth |
+| `WEB_USERNAME` / `WEB_PASSWORD` | leer | Wenn beide gesetzt sind: Login-Seite, nötig für alle Seiten und die API (siehe unten) |
 | `WEB_PORT` | `8080` | interner Port |
 
 > Tipp: Große VODs werden zuerst in `/config/temp` zwischengespeichert. Liegt AppData auf einem kleinen Cache-Pool, in den **Einstellungen** einen Temp-Ordner unter `/output/.temp` wählen.
 
 Eigene Schriftarten für Chat-Renders: `.ttf`/`.otf` nach `/config/fonts` kopieren und den Container neu starten.
+
+## Benutzer
+
+Das Konto aus `WEB_USERNAME` / `WEB_PASSWORD` ist immer **Admin** und lässt sich nur im Unraid-Template ändern, so kann man sich nie aussperren. Auf der Seite **Benutzer** legt der Admin weitere Konten an:
+
+| Rolle | Darf |
+|---|---|
+| **Benutzer** | VODs/Clips/Chats laden, Chats aktualisieren und rendern, Warteschlange und Dateimanager nutzen, eigenes Passwort ändern |
+| **Admin** | Zusätzlich: Einstellungen (inkl. OAuth-Token), Render-Standard, Cache, Benutzerverwaltung |
+
+Benutzer lassen sich jederzeit deaktivieren, löschen oder mit neuem Passwort versehen, ihre Sitzungen enden dann sofort. Passwörter liegen als gesalzene PBKDF2-Hashes in `/config/users.json`. In der Warteschlange steht, wer einen Auftrag angelegt hat.
+
+## Zugriff aus dem Internet
+
+1. **Immer `WEB_USERNAME` und `WEB_PASSWORD` setzen.** Dann sind alle Seiten und die komplette API nur nach Login erreichbar (Login-Seite, Session-Cookie). Ein langes, zufälliges Passwort verwenden.
+2. **Nur über HTTPS freigeben**, über einen Reverse Proxy (z. B. Nginx Proxy Manager oder SWAG) oder einen Cloudflare Tunnel, nie Port 8080 direkt im Router weiterleiten. Ohne HTTPS geht das Passwort im Klartext übers Netz.
+3. Schutz gegen Passwort-Raten: Nach 5 Fehlversuchen wird eine IP für 15 Minuten gesperrt, und insgesamt wird höchstens ein Login-Versuch pro Sekunde geprüft. Fehlversuche stehen mit IP im Container-Log.
+4. Noch einfacher und sicherer, wenn nur du darauf zugreifen musst: ein VPN wie Tailscale oder WireGuard, statt die Seite ins Internet zu stellen.
+
+Ohne Login zeigt die Seitenleiste „⚠ Kein Login aktiv“ und das Container-Log eine Warnung.
 
 ## Automatische Updates
 

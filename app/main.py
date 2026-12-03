@@ -1,17 +1,15 @@
 """TwitchDownloader Web – FastAPI backend serving the UI and wrapping TwitchDownloaderCLI."""
 import asyncio
-import base64
-import os
-import secrets
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import auth
 import builder
 import config
 import twitch
@@ -19,14 +17,18 @@ from jobs import JobManager
 
 manager = JobManager()
 STATIC = Path(__file__).parent / "static"
-WEB_USER = os.environ.get("WEB_USERNAME", "")
-WEB_PASS = os.environ.get("WEB_PASSWORD", "")
 
 
 @asynccontextmanager
 async def lifespan(_app):
     config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     config.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    if auth.ENABLED:
+        auth._signing_key()  # create the secret key at startup
+        extra = len(auth.list_users()) - 1
+        print(f"[auth] Login aktiv. Admin: {auth.USERNAME!r}, weitere Benutzer: {extra}")
+    else:
+        print("[auth] WARNUNG: Kein Login aktiv (WEB_USERNAME/WEB_PASSWORD nicht gesetzt). Nicht ins Internet stellen!")
     await manager.start()
     yield
     await manager.stop()
@@ -35,20 +37,55 @@ async def lifespan(_app):
 app = FastAPI(title="TwitchDownloader Web", docs_url=None, redoc_url=None, lifespan=lifespan)
 
 
+SECURITY_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+}
+
+
+def _session_user(request: Request) -> dict | None:
+    # Only the session cookie counts: every password check goes through the throttled /api/login.
+    if not auth.ENABLED:
+        return auth.ANONYMOUS
+    return auth.user_from_token(request.cookies.get(auth.COOKIE))
+
+
+def current_user(request: Request) -> dict:
+    user = getattr(request.state, "user", None)
+    if user is None:
+        if auth.ENABLED:
+            raise HTTPException(401, "Nicht angemeldet")
+        return auth.ANONYMOUS
+    return user
+
+
+def require_admin(request: Request) -> dict:
+    user = current_user(request)
+    if user["role"] != "admin":
+        raise HTTPException(403, "Nur für Admins")
+    return user
+
+
 @app.middleware("http")
-async def basic_auth(request: Request, call_next):
-    if WEB_USER and WEB_PASS and request.url.path != "/api/health":
-        ok = False
-        header = request.headers.get("authorization", "")
-        if header.startswith("Basic "):
-            try:
-                user, _, pw = base64.b64decode(header[6:]).decode().partition(":")
-                ok = secrets.compare_digest(user, WEB_USER) and secrets.compare_digest(pw, WEB_PASS)
-            except Exception:
-                ok = False
-        if not ok:
-            return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="TwitchDownloader"'})
-    return await call_next(request)
+async def login_required(request: Request, call_next):
+    path = request.url.path
+    user = _session_user(request)
+    request.state.user = user
+    if not user and path not in auth.PUBLIC_PATHS:
+        if path.startswith("/api/"):
+            response = JSONResponse({"detail": "Nicht angemeldet"}, status_code=401)
+        else:
+            response = RedirectResponse("/login.html", status_code=303)
+    elif auth.ENABLED and user and path == "/login.html":
+        response = RedirectResponse("/", status_code=303)
+    else:
+        response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if path in ("/", "/index.html", "/login.html") or path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 
 def bad_request(exc: Exception):
@@ -63,17 +100,156 @@ async def health():
 
 @app.get("/api/version")
 async def version():
-    return {"cli": config.td_version(), "build": config.build_revision()}
+    return {"cli": config.td_version(), "build": config.build_revision(), "auth": auth.ENABLED}
+
+
+# ---------------------------------------------------------------- login
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+    remember: bool = False
+
+
+@app.get("/api/auth")
+async def auth_status(request: Request):
+    return {"enabled": auth.ENABLED, "authenticated": request.state.user is not None}
+
+
+@app.post("/api/login")
+async def login(req: LoginRequest, request: Request):
+    if not auth.ENABLED:
+        return {"ok": True}
+    ip = request.client.host if request.client else "unknown"
+    try:
+        user = await auth.attempt_login(ip, req.username, req.password)
+    except auth.LoginError as exc:
+        raise HTTPException(status_code=429 if exc.locked else 401, detail=str(exc))
+    ttl = auth.REMEMBER_SECONDS if req.remember else auth.SESSION_SECONDS
+    response = JSONResponse({"ok": True})
+    response.set_cookie(
+        auth.COOKIE,
+        auth.make_token(user, ttl),
+        max_age=ttl if req.remember else None,
+        httponly=True,
+        samesite="lax",  # not sent with cross-site POST/PUT/DELETE -> no CSRF
+        secure=request.url.scheme == "https",
+        path="/",
+    )
+    return response
+
+
+@app.post("/api/logout")
+async def logout():
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(auth.COOKIE, path="/")
+    return response
+
+
+# ---------------------------------------------------------------- account & users
+class PasswordChange(BaseModel):
+    current: str
+    new: str
+
+
+class UserCreate(BaseModel):
+    username: str
+    password: str
+    role: str = "user"
+
+
+class UserUpdate(BaseModel):
+    password: str | None = None
+    role: str | None = None
+    disabled: bool | None = None
+
+
+def _users_enabled():
+    if not auth.ENABLED:
+        bad_request(ValueError("Zuerst im Unraid-Template WEB_USERNAME und WEB_PASSWORD für den Admin setzen"))
+
+
+@app.get("/api/me")
+async def me(request: Request):
+    user = current_user(request)
+    return {**auth.public_user(user), "auth_enabled": auth.ENABLED} if user["username"] else {
+        "username": None, "role": "admin", "builtin": True, "auth_enabled": False}
+
+
+@app.post("/api/me/password")
+async def change_password(req: PasswordChange, request: Request):
+    _users_enabled()
+    user = current_user(request)
+    try:
+        await asyncio.to_thread(auth.change_own_password, user, req.current, req.new)
+    except ValueError as exc:
+        bad_request(exc)
+    # the old session is invalid now: issue a fresh cookie so the user stays logged in
+    fresh = auth.get_user(user["username"])
+    response = JSONResponse({"ok": True})
+    response.set_cookie(auth.COOKIE, auth.make_token(fresh, auth.SESSION_SECONDS), httponly=True,
+                        samesite="lax", secure=request.url.scheme == "https", path="/")
+    return response
+
+
+@app.get("/api/users")
+async def users_list(request: Request):
+    require_admin(request)
+    return auth.list_users()
+
+
+@app.post("/api/users")
+async def users_create(req: UserCreate, request: Request):
+    require_admin(request)
+    _users_enabled()
+    try:
+        return await asyncio.to_thread(auth.create_user, req.username, req.password, req.role)
+    except ValueError as exc:
+        bad_request(exc)
+
+
+@app.patch("/api/users/{username}")
+async def users_update(username: str, req: UserUpdate, request: Request):
+    admin = require_admin(request)
+    _users_enabled()
+    if username.lower() == (admin["username"] or "").lower() and (req.role == "user" or req.disabled):
+        bad_request(ValueError("Du kannst dich nicht selbst herabstufen oder deaktivieren"))
+    try:
+        return await asyncio.to_thread(
+            auth.update_user, username, password=req.password, role=req.role, disabled=req.disabled
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        bad_request(exc)
+
+
+@app.delete("/api/users/{username}")
+async def users_delete(username: str, request: Request):
+    admin = require_admin(request)
+    if username.lower() == (admin["username"] or "").lower():
+        bad_request(ValueError("Du kannst dich nicht selbst löschen"))
+    try:
+        auth.delete_user(username)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        bad_request(exc)
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- settings
 @app.get("/api/settings")
-async def get_settings():
-    return config.settings()
+async def get_settings(request: Request):
+    settings = config.settings()
+    if current_user(request)["role"] != "admin":
+        # normal users must not see the OAuth token
+        settings = {**settings, "oauth": ""}
+    return settings
 
 
 @app.put("/api/settings")
-async def put_settings(body: dict):
+async def put_settings(body: dict, request: Request):
+    require_admin(request)
     try:
         return config.save_settings(body)
     except ValueError as exc:
@@ -125,19 +301,21 @@ async def list_jobs():
 
 
 @app.post("/api/jobs")
-async def create_job(req: JobRequest):
+async def create_job(req: JobRequest, request: Request):
     try:
         job = builder.build_job(req.model_dump())
     except ValueError as exc:
         bad_request(exc)
+    job["created_by"] = current_user(request)["username"]
     return manager.public(manager.add(job))
 
 
 @app.post("/api/jobs/bulk")
-async def create_bulk(req: BulkRequest):
+async def create_bulk(req: BulkRequest, request: Request):
     if req.kind not in ("vod", "clip"):
         bad_request(ValueError("kind muss vod oder clip sein"))
     settings = config.settings()
+    username = current_user(request)["username"]
     urls = [u.strip() for u in req.urls if u.strip()]
     created, errors = [], []
 
@@ -168,6 +346,7 @@ async def create_bulk(req: BulkRequest):
                 "options": req.options,
                 "meta": meta,
             })
+            job["created_by"] = username
             created.append(manager.public(manager.add(job)))
             if req.with_chat:
                 chat = builder.build_job({
@@ -179,6 +358,7 @@ async def create_bulk(req: BulkRequest):
                     "meta": meta,
                     "render_after": req.render_after,
                 })
+                chat["created_by"] = username
                 created.append(manager.public(manager.add(chat)))
         except ValueError as exc:
             errors.append({"url": url, "error": str(exc)})
@@ -200,13 +380,14 @@ async def cancel_job(jid: str):
 
 
 @app.post("/api/jobs/{jid}/retry")
-async def retry_job(jid: str):
+async def retry_job(jid: str, request: Request):
     try:
         job = manager.retry(jid)
     except ValueError as exc:
         bad_request(exc)
     if not job:
         raise HTTPException(400, "Auftrag kann nicht wiederholt werden")
+    job["created_by"] = current_user(request)["username"]
     return manager.public(job)
 
 
@@ -334,7 +515,8 @@ async def fonts():
 
 
 @app.post("/api/cache/clear")
-async def clear_cache():
+async def clear_cache(request: Request):
+    require_admin(request)
     if manager.running_count():
         bad_request(ValueError("Während Aufträge laufen kann der Cache nicht geleert werden"))
     temp = Path(config.settings()["temp_path"])

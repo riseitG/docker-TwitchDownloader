@@ -183,6 +183,22 @@ table.files td.name a.dir { font-weight: 600; }
 table.files td.actions { text-align: right; white-space: nowrap; }
 table.files td.num { white-space: nowrap; color: var(--muted); }
 
+/* ---------- login ---------- */
+body.login-page { align-items: center; justify-content: center; padding: 20px; }
+.login-card { width: min(380px, 100%); padding: 28px; margin: 0; }
+.login-card .brand { border: 0; padding: 0 0 22px; justify-content: center; }
+.login-card .btn.wide { margin-top: 8px; }
+.login-error { background: rgba(255, 92, 92, .12); border: 1px solid var(--err); color: var(--err);
+  border-radius: 8px; padding: 9px 12px; font-size: 13px; margin-bottom: 8px; }
+.logout { margin-top: 8px; width: 100%; }
+.auth-warning { color: var(--warn); }
+.whoami { margin-top: 6px; color: var(--text); }
+body:not(.is-admin) .admin-only, body:not(.auth-on) .auth-only { display: none !important; }
+.role { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: var(--panel-2); }
+.role.admin { background: var(--accent); color: #fff; }
+.status-off { color: var(--err); }
+table.users select { width: auto; padding: 4px 8px; }
+
 /* ---------- dialog / toasts ---------- */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
   width: min(1000px, 94vw); max-height: 86vh; padding: 0; display: none; flex-direction: column; }

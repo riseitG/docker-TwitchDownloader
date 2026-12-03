@@ -26,6 +26,6 @@
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID für erstellte Dateien (Unraid: 99 = nobody)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID für erstellte Dateien (Unraid: 100 = users)" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
   <Config Name="UMASK" Target="UMASK" Default="000" Mode="" Description="Umask für erstellte Dateien" Type="Variable" Display="advanced" Required="false" Mask="false">000</Config>
-  <Config Name="Web-Benutzername" Target="WEB_USERNAME" Default="" Mode="" Description="Optional: Benutzername für Login (zusammen mit Passwort setzen)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
-  <Config Name="Web-Passwort" Target="WEB_PASSWORD" Default="" Mode="" Description="Optional: Passwort für Login" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Admin-Benutzername" Target="WEB_USERNAME" Default="" Mode="" Description="Admin-Konto für die Login-Seite. Weitere Benutzer legt der Admin auf der Website unter Benutzer an. Zusammen mit dem Passwort setzen, PFLICHT wenn die Seite aus dem Internet erreichbar ist." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Admin-Passwort" Target="WEB_PASSWORD" Default="" Mode="" Description="Passwort des Admin-Kontos (lang und zufällig wählen). Eine Änderung meldet den Admin überall ab." Type="Variable" Display="always" Required="false" Mask="true"></Config>
 </Container>

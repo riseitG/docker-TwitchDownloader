@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Anmelden · TwitchDownloader</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="login-page">
+<form class="card login-card" id="login-form" autocomplete="on">
+  <div class="brand"><img src="icon.png" alt=""><div><strong>TwitchDownloader</strong><span>Web</span></div></div>
+  <label>Benutzername<input type="text" name="username" autocomplete="username" required autofocus></label>
+  <label>Passwort<input type="password" name="password" autocomplete="current-password" required></label>
+  <label class="check"><input type="checkbox" name="remember"> Angemeldet bleiben (30 Tage)</label>
+  <div class="login-error" id="login-error" hidden></div>
+  <button class="btn primary wide" type="submit" id="login-btn">Anmelden</button>
+</form>
+<script>
+const form = document.getElementById('login-form');
+const errorBox = document.getElementById('login-error');
+const btn = document.getElementById('login-btn');
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  btn.disabled = true;
+  errorBox.hidden = true;
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: form.username.value,
+        password: form.password.value,
+        remember: form.remember.checked,
+      }),
+    });
+    if (r.ok) { location.replace('/'); return; }
+    let msg = 'Anmeldung fehlgeschlagen';
+    try { msg = (await r.json()).detail || msg; } catch {}
+    errorBox.textContent = msg;
+    errorBox.hidden = false;
+    form.password.value = '';
+    form.password.focus();
+  } catch {
+    errorBox.textContent = 'Server nicht erreichbar';
+    errorBox.hidden = false;
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

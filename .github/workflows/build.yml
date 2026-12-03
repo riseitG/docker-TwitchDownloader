@@ -99,6 +99,44 @@ jobs:
           docker exec td ffmpeg -hide_banner -version | head -1
           docker logs td
 
+      - name: Login-Test
+        run: |
+          docker run -d --name td-auth -p 8081:8080 -e WEB_USERNAME=tester -e WEB_PASSWORD='s3cret pw' td-test:latest
+          for i in $(seq 1 40); do curl -fs http://localhost:8081/api/health && break; sleep 1; done
+          echo
+          # not logged in: API blocked, page redirects to login
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/api/settings)" = 401
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:8081/)" = "http://localhost:8081/login.html"
+          curl -fsS http://localhost:8081/login.html | grep -q "Anmelden"
+          # wrong password is rejected
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -d '{"username":"tester","password":"falsch"}' http://localhost:8081/api/login)" = 401
+          # correct login yields a session cookie that unlocks the API
+          curl -fsS -c /tmp/jar -H 'Content-Type: application/json' \
+            -d '{"username":"tester","password":"s3cret pw"}' http://localhost:8081/api/login
+          echo
+          curl -fsS -b /tmp/jar http://localhost:8081/api/settings > /dev/null
+          curl -fsS -b /tmp/jar http://localhost:8081/ | grep -q "TwitchDownloader"
+          # admin creates a normal user
+          curl -fsS -b /tmp/jar -H 'Content-Type: application/json' \
+            -d '{"username":"gast","password":"gastpasswort","role":"user"}' http://localhost:8081/api/users
+          echo
+          curl -fsS -b /tmp/jar http://localhost:8081/api/users | grep -q '"gast"'
+          # the normal user can log in, use the API, but not change settings or manage users
+          curl -fsS -c /tmp/jar2 -H 'Content-Type: application/json' \
+            -d '{"username":"gast","password":"gastpasswort"}' http://localhost:8081/api/login
+          echo
+          curl -fsS -b /tmp/jar2 http://localhost:8081/api/me | grep -q '"role":"user"'
+          curl -fsS -b /tmp/jar2 http://localhost:8081/api/jobs > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/jar2 -X PUT -H 'Content-Type: application/json' \
+            -d '{}' http://localhost:8081/api/settings)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/jar2 http://localhost:8081/api/users)" = 403
+          # disabling the user ends the session immediately
+          curl -fsS -b /tmp/jar -X PATCH -H 'Content-Type: application/json' -d '{"disabled":true}' \
+            http://localhost:8081/api/users/gast > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/jar2 http://localhost:8081/api/jobs)" = 401
+          docker logs td-auth
+
       - name: Bei GHCR anmelden
         uses: docker/login-action@v3
         with:

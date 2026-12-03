@@ -215,7 +215,9 @@ class JobManager:
             for follow in job.get("followups", []):
                 try:
                     if follow.get("verb") == "chatrender":
-                        self.add(builder.build_render_followup(job))
+                        render = builder.build_render_followup(job)
+                        render["created_by"] = job.get("created_by")
+                        self.add(render)
                 except Exception as exc:
                     job["log"].append(f"[WEB] Folgeauftrag konnte nicht erstellt werden: {exc}")
         else:

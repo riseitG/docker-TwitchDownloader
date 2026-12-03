@@ -21,9 +21,14 @@
     <div class="nav-group">Verwaltung</div>
     <a href="#queue" data-page="queue"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Warteschlange<span class="badge" id="queue-badge" hidden>0</span></a>
     <a href="#files" data-page="files"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v11H3z"/></svg>Dateien</a>
-    <a href="#settings" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Einstellungen</a>
+    <a href="#users" data-page="users" class="auth-only"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5c1.6.8 2.6 2.6 3 5.5"/></svg>Benutzer</a>
+    <a href="#settings" data-page="settings" class="admin-only"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Einstellungen</a>
   </nav>
-  <div class="sidebar-foot">CLI <span id="cli-version">–</span><br><a href="https://github.com/lay295/TwitchDownloader" target="_blank" rel="noopener">lay295/TwitchDownloader</a></div>
+  <div class="sidebar-foot">CLI <span id="cli-version">–</span><br><a href="https://github.com/lay295/TwitchDownloader" target="_blank" rel="noopener">lay295/TwitchDownloader</a>
+    <div class="auth-warning" id="auth-warning" hidden title="WEB_USERNAME und WEB_PASSWORD im Container setzen">⚠ Kein Login aktiv</div>
+    <div class="whoami" id="whoami" hidden></div>
+    <button class="btn small logout" id="logout" hidden>Abmelden</button>
+  </div>
 </aside>
 
 <main>
@@ -198,7 +203,7 @@
   <header class="page-head"><h1>Chat-Render</h1>
     <div class="head-actions">
       <button class="btn" id="render-reset">Zurücksetzen</button>
-      <button class="btn" id="render-save-default">Als Standard speichern</button>
+      <button class="btn admin-only" id="render-save-default">Als Standard speichern</button>
     </div>
   </header>
   <div class="card">
@@ -331,6 +336,34 @@
   </header>
   <div class="crumbs" id="files-crumbs"></div>
   <div class="card flush"><table class="files"><thead><tr><th data-sort="name">Name</th><th data-sort="size">Größe</th><th data-sort="mtime">Geändert</th><th></th></tr></thead><tbody id="files-body"></tbody></table></div>
+</section>
+
+<!-- ============================================================ USERS -->
+<section class="page" id="page-users">
+  <header class="page-head"><h1>Benutzer</h1></header>
+  <div class="grid2">
+    <form class="card" id="password-form" autocomplete="off">
+      <h3>Mein Konto</h3>
+      <p class="muted" id="me-info"></p>
+      <div id="password-fields">
+        <label>Aktuelles Passwort<input type="password" name="current" autocomplete="current-password" required></label>
+        <label>Neues Passwort<input type="password" name="new" autocomplete="new-password" minlength="8" required></label>
+        <label>Neues Passwort wiederholen<input type="password" name="repeat" autocomplete="new-password" minlength="8" required></label>
+        <button class="btn primary wide" type="submit">Passwort ändern</button>
+      </div>
+      <p class="muted small" id="builtin-hint" hidden>Dieses Admin-Konto stammt aus dem Unraid-Template (WEB_USERNAME / WEB_PASSWORD). Name und Passwort werden dort geändert.</p>
+    </form>
+    <form class="card admin-only" id="user-create" autocomplete="off">
+      <h3>Neuen Benutzer anlegen</h3>
+      <label>Benutzername<input type="text" name="username" minlength="2" maxlength="32" required autocomplete="off"></label>
+      <label>Passwort (mind. 8 Zeichen)<input type="password" name="password" minlength="8" required autocomplete="new-password"></label>
+      <label>Rolle<select name="role"><option value="user">Benutzer: Downloads, Warteschlange, Dateien</option><option value="admin">Admin: zusätzlich Einstellungen und Benutzerverwaltung</option></select></label>
+      <button class="btn primary wide" type="submit">Anlegen</button>
+    </form>
+  </div>
+  <div class="card flush admin-only">
+    <table class="files users"><thead><tr><th>Benutzer</th><th>Rolle</th><th>Status</th><th>Letzter Login</th><th></th></tr></thead><tbody id="users-body"></tbody></table>
+  </div>
 </section>
 
 <!-- ============================================================ SETTINGS -->

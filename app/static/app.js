@@ -12,6 +12,10 @@ async function api(path, opts = {}) {
     init.headers = { 'Content-Type': 'application/json' };
   }
   const r = await fetch(path, init);
+  if (r.status === 401) {
+    location.href = '/login.html';
+    throw new Error('Nicht angemeldet');
+  }
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`;
     try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch {}
@@ -116,12 +120,14 @@ const state = { settings: null, jobs: [], filesPath: '', queueFilter: 'all' };
 /* ================================================================ navigation */
 function showPage() {
   const page = (location.hash || '#vod').slice(1);
-  const target = $(`#page-${page}`) ? page : 'vod';
+  const allowed = (p) => $(`#page-${p}`) && !(p === 'settings' && !isAdmin()) && !(p === 'users' && !state.me?.auth_enabled);
+  const target = allowed(page) ? page : 'vod';
   $$('.page').forEach((p) => p.classList.toggle('active', p.id === `page-${target}`));
   $$('nav a').forEach((a) => a.classList.toggle('active', a.dataset.page === target));
   if (target === 'files') loadFiles(state.filesPath);
   if (target === 'update' || target === 'render') loadChatFiles();
   if (target === 'queue') renderQueue();
+  if (target === 'users') loadUsers();
 }
 window.addEventListener('hashchange', showPage);
 
@@ -446,7 +452,7 @@ function jobHtml(j) {
     <div class="thumb" style="${j.thumbnail ? `background-image:url('${esc(j.thumbnail)}')` : ''}">${j.thumbnail ? '' : esc(j.type_label)}</div>
     <div style="min-width:0">
       <div class="job-title">${esc(j.title)}</div>
-      <div class="job-sub"><span class="tag">${esc(j.type_label)}</span>${j.channel ? esc(j.channel) + ' · ' : ''}${esc(file)}</div>
+      <div class="job-sub"><span class="tag">${esc(j.type_label)}</span>${j.channel ? esc(j.channel) + ' · ' : ''}${esc(file)}${j.created_by && state.me?.auth_enabled ? ' · von ' + esc(j.created_by) : ''}</div>
       <div class="progress"><div style="width:${j.status === 'done' ? 100 : pct ?? 0}%"></div></div>
       <div class="job-status">${esc(STATUS_LABEL[j.status])} · ${esc(status)}</div>
     </div>
@@ -623,12 +629,107 @@ $('#cache-clear').onclick = () => busy($('#cache-clear'), async () => {
   toast(`Cache geleert (${r.removed} Einträge)`, 'ok');
 });
 
+/* ================================================================ Users */
+const isAdmin = () => (state.me?.role ?? 'admin') === 'admin';
+const ROLE_LABEL = { admin: 'Admin', user: 'Benutzer' };
+
+async function loadUsers() {
+  const me = state.me || {};
+  $('#me-info').innerHTML = `Angemeldet als <strong>${esc(me.username)}</strong> · ${ROLE_LABEL[me.role] || me.role}`;
+  $('#password-fields').hidden = !!me.builtin;
+  $('#builtin-hint').hidden = !me.builtin;
+  if (!isAdmin()) return;
+  try {
+    const users = await api('/api/users');
+    $('#users-body').innerHTML = users.map((u) => {
+      const self = u.username === me.username;
+      const locked = u.builtin || self;
+      return `<tr data-user="${esc(u.username)}">
+        <td class="name"><strong>${esc(u.username)}</strong>${u.builtin ? ' <span class="muted small">(Unraid-Template)</span>' : ''}${self ? ' <span class="muted small">(du)</span>' : ''}</td>
+        <td>${locked ? `<span class="role ${u.role}">${ROLE_LABEL[u.role]}</span>`
+          : `<select data-act="role"><option value="user"${u.role === 'user' ? ' selected' : ''}>Benutzer</option><option value="admin"${u.role === 'admin' ? ' selected' : ''}>Admin</option></select>`}</td>
+        <td>${u.disabled ? '<span class="status-off">Deaktiviert</span>' : 'Aktiv'}</td>
+        <td class="num">${u.builtin ? '–' : (fmtDate(u.last_login) || 'noch nie')}</td>
+        <td class="actions">${locked ? '' : `
+          <button class="btn small" data-act="password">Passwort setzen</button>
+          <button class="btn small" data-act="toggle">${u.disabled ? 'Aktivieren' : 'Deaktivieren'}</button>
+          <button class="btn small danger" data-act="delete">Löschen</button>`}</td>
+      </tr>`;
+    }).join('');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+$('#users-body').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]'); if (!btn) return;
+  const name = btn.closest('tr').dataset.user;
+  const path = `/api/users/${encodeURIComponent(name)}`;
+  try {
+    if (btn.dataset.act === 'password') {
+      const pw = prompt(`Neues Passwort für ${name} (mind. 8 Zeichen):`);
+      if (!pw) return;
+      await api(path, { method: 'PATCH', body: { password: pw } });
+      toast(`Passwort für ${name} geändert, alte Sitzungen abgemeldet`, 'ok');
+    } else if (btn.dataset.act === 'toggle') {
+      const disable = btn.textContent.trim() === 'Deaktivieren';
+      await api(path, { method: 'PATCH', body: { disabled: disable } });
+      toast(disable ? `${name} deaktiviert` : `${name} aktiviert`, 'ok');
+    } else if (btn.dataset.act === 'delete') {
+      if (!confirm(`Benutzer "${name}" wirklich löschen?`)) return;
+      await api(path, { method: 'DELETE' });
+      toast(`${name} gelöscht`, 'ok');
+    }
+  } catch (err) { toast(err.message, 'error'); }
+  loadUsers();
+});
+$('#users-body').addEventListener('change', async (e) => {
+  const sel = e.target.closest('select[data-act="role"]'); if (!sel) return;
+  const name = sel.closest('tr').dataset.user;
+  try {
+    await api(`/api/users/${encodeURIComponent(name)}`, { method: 'PATCH', body: { role: sel.value } });
+    toast(`${name} ist jetzt ${ROLE_LABEL[sel.value]}`, 'ok');
+  } catch (err) { toast(err.message, 'error'); }
+  loadUsers();
+});
+$('#user-create').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api('/api/users', { method: 'POST', body: { username: f.username.value.trim(), password: f.password.value, role: f.role.value } });
+    toast(`Benutzer ${f.username.value.trim()} angelegt`, 'ok');
+    f.reset();
+    loadUsers();
+  } catch (err) { toast(err.message, 'error'); }
+});
+$('#password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.new.value !== f.repeat.value) return toast('Die neuen Passwörter stimmen nicht überein', 'error');
+  try {
+    await api('/api/me/password', { method: 'POST', body: { current: f.current.value, new: f.new.value } });
+    toast('Passwort geändert. Andere Sitzungen wurden abgemeldet.', 'ok');
+    f.reset();
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+$('#logout').onclick = async () => {
+  try { await fetch('/api/logout', { method: 'POST' }); } finally { location.href = '/login.html'; }
+};
+
 /* ================================================================ init */
 (async function init() {
   try {
-    const [settings, version] = await Promise.all([api('/api/settings'), api('/api/version')]);
+    const [settings, version, me] = await Promise.all([api('/api/settings'), api('/api/version'), api('/api/me')]);
     state.settings = settings;
+    state.me = me;
+    document.body.classList.toggle('is-admin', me.role === 'admin');
+    document.body.classList.toggle('auth-on', !!me.auth_enabled);
+    if (me.auth_enabled) {
+      $('#whoami').hidden = false;
+      $('#whoami').textContent = `Angemeldet als ${me.username}${me.role === 'admin' ? ' (Admin)' : ''}`;
+    }
     $('#cli-version').textContent = `${version.cli} · build ${version.build}`;
+    $('#logout').hidden = !version.auth;
+    $('#auth-warning').hidden = !!version.auth;
     fillSettings(settings);
     let renderSaved = null;
     try { renderSaved = JSON.parse(localStorage.getItem('render-form')); } catch {}

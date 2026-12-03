@@ -52,12 +52,32 @@ The template only needs to be installed once. Later image updates show up in Unr
 |---|---|---|
 | `PUID` / `PGID` | `99` / `100` | Owner of created files |
 | `UMASK` | `000` | |
-| `WEB_USERNAME` / `WEB_PASSWORD` | empty | If both are set: login via HTTP Basic Auth |
+| `WEB_USERNAME` / `WEB_PASSWORD` | empty | If both are set: login page, required for all pages and the API (see below) |
 | `WEB_PORT` | `8080` | Internal port |
 
 > Tip: Large VODs are cached in `/config/temp` first. If AppData lives on a small cache pool, choose a temp folder under `/output/.temp` in **Settings**.
 
 Custom fonts for chat renders: copy `.ttf`/`.otf` files to `/config/fonts` and restart the container.
+
+## Users
+
+The account from `WEB_USERNAME` / `WEB_PASSWORD` is always **admin** and can only be changed in the Unraid template, so you can never lock yourself out. On the **Benutzer** page the admin can create further accounts:
+
+| Role | Can |
+|---|---|
+| **Benutzer** (user) | Download VODs/clips/chats, update and render chats, use the queue and the file manager, change their own password |
+| **Admin** | Additionally: settings (incl. OAuth token), render defaults, cache, user management |
+
+Users can be disabled, deleted or given a new password at any time; their sessions end immediately. Passwords are stored as salted PBKDF2 hashes in `/config/users.json`. The queue shows who created each job.
+
+## Access from the internet
+
+1. **Always set `WEB_USERNAME` and `WEB_PASSWORD`.** Then every page and the whole API require a login (login page, session cookie). Use a long random password.
+2. **Only expose it via HTTPS**, through a reverse proxy (e.g. Nginx Proxy Manager or SWAG) or a Cloudflare Tunnel, never by forwarding port 8080 directly. Without HTTPS the password travels in plain text.
+3. Brute-force protection: after 5 failed attempts an IP is locked for 15 minutes, and at most one login attempt per second is checked overall. Failed logins are logged with their IP in the container log.
+4. Even simpler and safer, if only you need access: a VPN such as Tailscale or WireGuard instead of opening the site to the internet.
+
+Without a login the sidebar shows "⚠ Kein Login aktiv" and the container log prints a warning.
 
 ## Automatic updates
 
