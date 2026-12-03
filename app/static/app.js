@@ -530,7 +530,38 @@ async function loadFiles(path = '') {
     $('#files-crumbs').innerHTML = [`<a data-path="">Downloads</a>`,
       ...parts.map((p, i) => `<span>/</span><a data-path="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</a>`)].join('');
     $('#files-free').textContent = `${fmtSize(res.free)} frei von ${fmtSize(res.total)}`;
-    $('#files-body').innerHTML = res.entries.length ? res.entries.map((e) => `
+    state.files = res.entries;
+    renderFiles();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
+state.fileSort = (() => {
+  try { return JSON.parse(localStorage.getItem('file-sort')) || { key: 'name', dir: 'asc' }; } catch { return { key: 'name', dir: 'asc' }; }
+})();
+
+function sortedFiles() {
+  const { key, dir } = state.fileSort;
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...(state.files || [])].sort((a, b) => {
+    if (a.dir !== b.dir) return a.dir ? -1 : 1; // folders always on top
+    let r = 0;
+    if (key === 'size') r = (a.size ?? 0) - (b.size ?? 0);
+    else if (key === 'mtime') r = a.mtime - b.mtime;
+    if (r === 0) r = collator.compare(a.name, b.name) * (key === 'name' ? 1 : sign);
+    return r * sign;
+  });
+}
+
+function renderFiles() {
+  const { key, dir } = state.fileSort;
+  $$('table.files th[data-sort]').forEach((th) => {
+    th.classList.toggle('sorted', th.dataset.sort === key);
+    th.classList.toggle('asc', th.dataset.sort === key && dir === 'asc');
+    th.classList.toggle('desc', th.dataset.sort === key && dir === 'desc');
+  });
+  const entries = sortedFiles();
+  $('#files-body').innerHTML = entries.length ? entries.map((e) => `
       <tr>
         <td class="name">${e.dir ? `📁 <a class="dir" data-path="${esc(e.path)}">${esc(e.name)}</a>`
           : `<a href="/api/files/download?path=${encodeURIComponent(e.path)}&inline=1" target="_blank">${esc(e.name)}</a>`}</td>
@@ -539,8 +570,19 @@ async function loadFiles(path = '') {
         <td class="actions">${e.dir ? '' : `<a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}">Download</a>`}
           <button class="btn small danger" data-delete="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">Löschen</button></td>
       </tr>`).join('') : '<tr><td colspan="4" class="muted">Ordner ist leer</td></tr>';
-  } catch (e) { toast(e.message, 'error'); }
 }
+
+$$('table.files th[data-sort]').forEach((th) => th.addEventListener('click', () => {
+  const key = th.dataset.sort;
+  const cur = state.fileSort;
+  // same column: flip direction; new column: names A→Z, size/date newest/largest first
+  state.fileSort = cur.key === key
+    ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
+    : { key, dir: key === 'name' ? 'asc' : 'desc' };
+  try { localStorage.setItem('file-sort', JSON.stringify(state.fileSort)); } catch {}
+  renderFiles();
+}));
+
 $('#page-files').addEventListener('click', async (e) => {
   const nav = e.target.closest('[data-path]');
   if (nav) { e.preventDefault(); return loadFiles(nav.dataset.path); }

@@ -168,6 +168,12 @@ label.btn { color: var(--text); }
 .crumbs span { color: var(--muted); }
 table.files { width: 100%; border-collapse: collapse; }
 table.files th { text-align: left; font-size: 11px; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+table.files th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+table.files th[data-sort]:hover { color: var(--text); }
+table.files th.sorted { color: var(--accent); }
+table.files th[data-sort]::after { content: ''; display: inline-block; width: 1em; margin-left: 4px; }
+table.files th.sorted.asc::after { content: '▲'; }
+table.files th.sorted.desc::after { content: '▼'; }
 table.files td { padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
 table.files tr:last-child td { border-bottom: 0; }
 table.files tr:hover td { background: var(--panel-2); }
