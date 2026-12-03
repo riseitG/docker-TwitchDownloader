@@ -528,17 +528,49 @@ $('#log-close').onclick = () => $('#log-dialog').close();
 $('#log-dialog').addEventListener('close', () => { clearInterval(logTimer); logTimer = null; });
 
 /* ================================================================ Files */
+// Tree view: state.children maps a folder path to its entries, state.expanded holds unfolded folders.
+state.children = new Map();
+state.expanded = new Set();
+const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const isInside = (p, folder) => folder === '' || p === folder || p.startsWith(`${folder}/`);
+
+async function fetchDir(path) {
+  return api(`/api/files?path=${encodeURIComponent(path)}`);
+}
+
 async function loadFiles(path = '') {
   try {
-    const res = await api(`/api/files?path=${encodeURIComponent(path)}`);
+    const res = await fetchDir(path);
     state.filesPath = res.path;
     const parts = res.path ? res.path.split('/') : [];
     $('#files-crumbs').innerHTML = [`<a data-path="">Downloads</a>`,
       ...parts.map((p, i) => `<span>/</span><a data-path="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</a>`)].join('');
     $('#files-free').textContent = `${fmtSize(res.free)} frei von ${fmtSize(res.total)}`;
-    state.files = res.entries;
+    const children = new Map([[res.path, res.entries]]);
+    // reload every unfolded folder below the current one
+    const open = [...state.expanded].filter((p) => p !== res.path && isInside(p, res.path));
+    await Promise.all(open.map(async (p) => {
+      try { children.set(p, (await fetchDir(p)).entries); } catch { state.expanded.delete(p); }
+    }));
+    state.children = children;
     renderFiles();
   } catch (e) { toast(e.message, 'error'); }
+}
+
+async function toggleDir(path) {
+  if (state.expanded.has(path)) {
+    state.expanded.delete(path);
+    return renderFiles();
+  }
+  state.expanded.add(path);
+  renderFiles();
+  try {
+    state.children.set(path, (await fetchDir(path)).entries);
+  } catch (e) {
+    state.expanded.delete(path);
+    toast(e.message, 'error');
+  }
+  renderFiles();
 }
 
 const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
@@ -546,10 +578,10 @@ state.fileSort = (() => {
   try { return JSON.parse(localStorage.getItem('file-sort')) || { key: 'name', dir: 'asc' }; } catch { return { key: 'name', dir: 'asc' }; }
 })();
 
-function sortedFiles() {
+function sortEntries(entries) {
   const { key, dir } = state.fileSort;
   const sign = dir === 'asc' ? 1 : -1;
-  return [...(state.files || [])].sort((a, b) => {
+  return [...(entries || [])].sort((a, b) => {
     if (a.dir !== b.dir) return a.dir ? -1 : 1; // folders always on top
     let r = 0;
     if (key === 'size') r = (a.size ?? 0) - (b.size ?? 0);
@@ -559,6 +591,24 @@ function sortedFiles() {
   });
 }
 
+function fileRow(e, depth) {
+  const open = state.expanded.has(e.path);
+  const indent = `style="padding-left:${depth * 22}px"`;
+  const name = e.dir
+    ? `<button class="twisty${open ? ' open' : ''}" data-toggle="${esc(e.path)}" title="${open ? 'Zuklappen' : 'Aufklappen'}">▸</button>
+       <span class="ficon">📁</span><a class="dir" data-path="${esc(e.path)}" title="Ordner öffnen">${esc(e.name)}</a>`
+    : `<span class="twisty-space"></span><span class="ficon">📄</span>
+       <a href="/api/files/download?path=${encodeURIComponent(e.path)}&inline=1" target="_blank" draggable="false">${esc(e.name)}</a>`;
+  return `
+    <tr draggable="true" data-entry="${esc(e.path)}" data-isdir="${e.dir ? 1 : ''}">
+      <td class="name"><div class="tree" ${indent}>${name}</div></td>
+      <td class="num">${e.dir ? '' : fmtSize(e.size)}</td>
+      <td class="num">${fmtDate(e.mtime)}</td>
+      <td class="actions">${e.dir ? '' : `<a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}" draggable="false">Download</a>`}
+        <button class="btn small danger" data-delete="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">Löschen</button></td>
+    </tr>`;
+}
+
 function renderFiles() {
   const { key, dir } = state.fileSort;
   $$('table.files th[data-sort]').forEach((th) => {
@@ -566,16 +616,21 @@ function renderFiles() {
     th.classList.toggle('asc', th.dataset.sort === key && dir === 'asc');
     th.classList.toggle('desc', th.dataset.sort === key && dir === 'desc');
   });
-  const entries = sortedFiles();
-  $('#files-body').innerHTML = entries.length ? entries.map((e) => `
-      <tr>
-        <td class="name">${e.dir ? `📁 <a class="dir" data-path="${esc(e.path)}">${esc(e.name)}</a>`
-          : `<a href="/api/files/download?path=${encodeURIComponent(e.path)}&inline=1" target="_blank">${esc(e.name)}</a>`}</td>
-        <td class="num">${e.dir ? '' : fmtSize(e.size)}</td>
-        <td class="num">${fmtDate(e.mtime)}</td>
-        <td class="actions">${e.dir ? '' : `<a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}">Download</a>`}
-          <button class="btn small danger" data-delete="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">Löschen</button></td>
-      </tr>`).join('') : '<tr><td colspan="4" class="muted">Ordner ist leer</td></tr>';
+  const rows = [];
+  const walk = (folder, depth) => {
+    for (const e of sortEntries(state.children.get(folder))) {
+      rows.push(fileRow(e, depth));
+      if (!e.dir || !state.expanded.has(e.path)) continue;
+      const sub = state.children.get(e.path);
+      const pad = `style="padding-left:${(depth + 1) * 22 + 34}px"`;
+      if (!sub) rows.push(`<tr class="tree-note"><td colspan="4"><div ${pad}>lädt …</div></td></tr>`);
+      else if (!sub.length) rows.push(`<tr class="tree-note" data-drop-dir="${esc(e.path)}"><td colspan="4"><div ${pad}>leer</div></td></tr>`);
+      else walk(e.path, depth + 1);
+    }
+  };
+  walk(state.filesPath, 0);
+  $('#files-body').innerHTML = rows.length ? rows.join('')
+    : '<tr class="tree-note"><td colspan="4" class="muted">Ordner ist leer</td></tr>';
 }
 
 $$('table.files th[data-sort]').forEach((th) => th.addEventListener('click', () => {
@@ -590,6 +645,8 @@ $$('table.files th[data-sort]').forEach((th) => th.addEventListener('click', () 
 }));
 
 $('#page-files').addEventListener('click', async (e) => {
+  const toggle = e.target.closest('[data-toggle]');
+  if (toggle) { e.preventDefault(); return toggleDir(toggle.dataset.toggle); }
   const nav = e.target.closest('[data-path]');
   if (nav) { e.preventDefault(); return loadFiles(nav.dataset.path); }
   const del = e.target.closest('[data-delete]');
@@ -601,6 +658,91 @@ $('#page-files').addEventListener('click', async (e) => {
   }
 });
 $('#files-refresh').onclick = () => loadFiles(state.filesPath);
+$('#files-mkdir').onclick = async () => {
+  const name = prompt('Name des neuen Ordners:');
+  if (!name || !name.trim()) return;
+  try {
+    await api('/api/files/mkdir', { method: 'POST', body: { parent: state.filesPath, name: name.trim() } });
+    loadFiles(state.filesPath);
+  } catch (err) { toast(err.message, 'error'); }
+};
+
+/* ---------- drag & drop to move files and folders ---------- */
+let dragging = null;
+let dropEl = null;
+
+function setDropTarget(el) {
+  if (dropEl === el) return;
+  dropEl?.classList.remove('drop-target');
+  dropEl = el;
+  dropEl?.classList.add('drop-target');
+}
+
+// Which folder would a drop at this element move into (or null if not a drop zone)?
+function dropTargetFor(el) {
+  const crumb = el.closest('#files-crumbs a[data-path]');
+  if (crumb) return { el: crumb, dest: crumb.dataset.path };
+  const row = el.closest('#files-body tr[data-entry]');
+  if (row) {
+    return row.dataset.isdir
+      ? { el: row, dest: row.dataset.entry }
+      : { el: row, dest: parentOf(row.dataset.entry) }; // file row: its folder
+  }
+  const empty = el.closest('#files-body tr[data-drop-dir]');
+  if (empty) return { el: empty, dest: empty.dataset.dropDir };
+  const card = el.closest('#files-card');
+  if (card) return { el: card, dest: state.filesPath };
+  return null;
+}
+
+const canDrop = (src, dest) => src != null && dest !== parentOf(src) && !(dest === src || dest.startsWith(`${src}/`));
+
+$('#files-body').addEventListener('dragstart', (e) => {
+  const row = e.target.closest('tr[data-entry]');
+  if (!row) return;
+  dragging = row.dataset.entry;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragging);
+  requestAnimationFrame(() => row.classList.add('dragging'));
+});
+$('#files-body').addEventListener('dragend', () => {
+  dragging = null;
+  setDropTarget(null);
+  $$('#files-body tr.dragging').forEach((r) => r.classList.remove('dragging'));
+});
+$('#page-files').addEventListener('dragover', (e) => {
+  if (dragging == null) return;
+  const t = dropTargetFor(e.target);
+  if (!t || !canDrop(dragging, t.dest)) { setDropTarget(null); return; }
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  setDropTarget(t.el);
+});
+$('#page-files').addEventListener('dragleave', (e) => {
+  if (!e.relatedTarget || !$('#page-files').contains(e.relatedTarget)) setDropTarget(null);
+});
+$('#page-files').addEventListener('drop', async (e) => {
+  if (dragging == null) return;
+  e.preventDefault();
+  const src = dragging;
+  const t = dropTargetFor(e.target);
+  setDropTarget(null);
+  dragging = null;
+  if (!t || !canDrop(src, t.dest)) return;
+  try {
+    const res = await api('/api/files/move', { method: 'POST', body: { src, dest_dir: t.dest } });
+    // keep moved folders (and their unfolded subfolders) unfolded at the new place
+    for (const p of [...state.expanded]) {
+      if (isInside(p, src) && src !== '') {
+        state.expanded.delete(p);
+        state.expanded.add(res.path + p.slice(src.length));
+      }
+    }
+    if (t.dest !== state.filesPath && isInside(t.dest, state.filesPath)) state.expanded.add(t.dest);
+    toast(`„${src.split('/').pop()}“ verschoben nach ${t.dest ? `/${t.dest}` : 'Downloads'}`, 'ok');
+  } catch (err) { toast(err.message, 'error'); }
+  loadFiles(state.filesPath);
+});
 
 /* ================================================================ Settings */
 function fillSettings(s) {

@@ -16,7 +16,7 @@ Docker image with the official **[TwitchDownloaderCLI](https://github.com/lay295
 | **Chat Updater** | Fetch missing emotes/badges, trim, convert to HTML/TXT. |
 | **Chat Render** | All CLI options: size, font, colors, badges, filters, scaling. Codecs H.264, H.265, VP8/VP9 and ProRes/RLE (with transparency). Settings can be saved as defaults. |
 | **Queue** | Live progress, cancel, retry, log and command line per job. Concurrency limits per type. |
-| **Files** | Browse, download and delete files in the output folder. |
+| **Files** | Browse the output folder as a tree (unfold subfolders in place), sort columns, download, delete, create folders, move files and folders by drag & drop. |
 | **Settings** | Subfolders, filename templates (`[date]_[channel]_[title]` …), behavior for existing files, OAuth token for sub-only VODs. |
 
 ## Installation on Unraid

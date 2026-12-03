@@ -332,10 +332,11 @@
 <!-- ============================================================ FILES -->
 <section class="page" id="page-files">
   <header class="page-head"><h1>Dateien</h1>
-    <div class="head-actions"><span class="muted" id="files-free"></span><button class="btn" id="files-refresh">↻</button></div>
+    <div class="head-actions"><span class="muted" id="files-free"></span><button class="btn" id="files-mkdir">+ Neuer Ordner</button><button class="btn" id="files-refresh" title="Aktualisieren">↻</button></div>
   </header>
   <div class="crumbs" id="files-crumbs"></div>
-  <div class="card flush"><table class="files"><thead><tr><th data-sort="name">Name</th><th data-sort="size">Größe</th><th data-sort="mtime">Geändert</th><th></th></tr></thead><tbody id="files-body"></tbody></table></div>
+  <p class="muted small files-hint">Ordner mit ▸ aufklappen. Dateien und Ordner per Maus auf einen Ordner oder auf die Pfadleiste ziehen, um sie zu verschieben.</p>
+  <div class="card flush" id="files-card"><table class="files"><thead><tr><th data-sort="name">Name</th><th data-sort="size">Größe</th><th data-sort="mtime">Geändert</th><th></th></tr></thead><tbody id="files-body"></tbody></table></div>
 </section>
 
 <!-- ============================================================ USERS -->

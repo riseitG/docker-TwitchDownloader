@@ -94,6 +94,18 @@ jobs:
           curl -fsS http://localhost:8080/ | grep -q "TwitchDownloader"
           curl -fsS http://localhost:8080/api/settings > /dev/null
           curl -fsS http://localhost:8080/api/fonts; echo
+          # file manager: create folders, move a file and a folder, refuse moving a folder into itself
+          J='Content-Type: application/json'
+          docker exec -u 99:100 td sh -c 'echo test > /output/datei.txt'
+          curl -fsS -H "$J" -d '{"parent":"","name":"ziel"}' http://localhost:8080/api/files/mkdir
+          curl -fsS -H "$J" -d '{"parent":"ziel","name":"unter"}' http://localhost:8080/api/files/mkdir
+          curl -fsS -H "$J" -d '{"src":"datei.txt","dest_dir":"ziel/unter"}' http://localhost:8080/api/files/move
+          curl -fsS "http://localhost:8080/api/files?path=ziel/unter" | grep -q '"datei.txt"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$J" -d '{"src":"ziel","dest_dir":"ziel/unter"}' \
+            http://localhost:8080/api/files/move)" = 400
+          curl -fsS -H "$J" -d '{"src":"ziel/unter","dest_dir":""}' http://localhost:8080/api/files/move
+          curl -fsS "http://localhost:8080/api/files?path=unter" | grep -q '"datei.txt"'
+          echo
           # CLI must start as the unprivileged Unraid user
           docker exec -u 99:100 td sh -c '/app/bin/TwitchDownloaderCLI --help > /tmp/help.txt 2>&1 || true; cat /tmp/help.txt; grep -qi videodownload /tmp/help.txt'
           docker exec td ffmpeg -hide_banner -version | head -1

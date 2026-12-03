@@ -459,6 +459,72 @@ async def delete_file(path: str):
     return {"ok": True}
 
 
+class MoveRequest(BaseModel):
+    src: str
+    dest_dir: str = ""
+
+
+class MkdirRequest(BaseModel):
+    parent: str = ""
+    name: str
+
+
+def _in_use(target: Path) -> bool:
+    """True if a queued or running job reads or writes the path (or something inside it)."""
+    for job in manager.jobs.values():
+        if job["status"] not in ("queued", "running"):
+            continue
+        for p in (job.get("output"), job.get("input")):
+            if not p:
+                continue
+            try:
+                path = Path(p).resolve()
+            except OSError:
+                continue
+            if path == target or target in path.parents:
+                return True
+    return False
+
+
+@app.post("/api/files/move")
+async def move_file(req: MoveRequest):
+    root = config.OUTPUT_DIR.resolve()
+    src = _resolve(req.src)
+    dest_dir = _resolve(req.dest_dir)
+    if src == root:
+        bad_request(ValueError("Der Hauptordner kann nicht verschoben werden"))
+    if not src.exists():
+        raise HTTPException(404, "Quelle nicht gefunden")
+    if not dest_dir.is_dir():
+        raise HTTPException(404, "Zielordner nicht gefunden")
+    if src.parent == dest_dir:
+        return {"path": config.rel_to_output(src), "moved": False}
+    if src.is_dir() and (dest_dir == src or src in dest_dir.parents):
+        bad_request(ValueError("Ein Ordner kann nicht in sich selbst verschoben werden"))
+    target = dest_dir / src.name
+    if target.exists():
+        raise HTTPException(409, f"Im Ziel gibt es bereits „{src.name}“")
+    if _in_use(src):
+        raise HTTPException(409, "Wird gerade von einem laufenden oder wartenden Auftrag verwendet")
+    await asyncio.to_thread(shutil.move, str(src), str(target))
+    return {"path": config.rel_to_output(target), "moved": True}
+
+
+@app.post("/api/files/mkdir")
+async def make_dir(req: MkdirRequest):
+    parent = _resolve(req.parent)
+    if not parent.is_dir():
+        raise HTTPException(404, "Ordner nicht gefunden")
+    name = config.sanitize_filename(req.name.strip())
+    if not req.name.strip() or name.startswith("."):
+        bad_request(ValueError("Ungültiger Ordnername"))
+    target = parent / name
+    if target.exists():
+        raise HTTPException(409, f"„{name}“ existiert bereits")
+    target.mkdir()
+    return {"path": config.rel_to_output(target)}
+
+
 @app.get("/api/chatfiles")
 async def chat_files():
     root = config.OUTPUT_DIR.resolve()
