@@ -1,0 +1,95 @@
+# TwitchDownloader Web (Docker / Unraid)
+
+[English](README.md) | **Deutsch**
+
+Docker-Image mit dem offiziellen **[TwitchDownloaderCLI](https://github.com/lay295/TwitchDownloader)** für Linux und einer Weboberfläche, die sich am Windows-GUI orientiert.
+
+`ghcr.io/riseitg/docker-twitchdownloader:latest` (amd64 und arm64)
+
+## Funktionen
+
+| Bereich | Was geht |
+|---|---|
+| **VOD** | Info abrufen (Vorschaubild, Titel, Kanal, Länge), Qualität wählen (auch nur Audio), Start/Ende kürzen, Threads, Bandbreite. Optional den Chat direkt mitladen und rendern. Sammel-Download mehrerer URLs. |
+| **Clip** | Info, Qualität, Metadaten. Optional mit Chat. Sammel-Download. |
+| **Chat** | Download als JSON, HTML oder TXT. Emotes einbetten (Twitch, BTTV, FFZ, 7TV), kürzen, gzip. Optional automatisch rendern. |
+| **Chat-Updater** | Fehlende Emotes/Badges nachladen, kürzen, in HTML/TXT umwandeln. |
+| **Chat-Render** | Alle CLI-Optionen: Größe, Schrift, Farben, Badges, Filter, Skalierung. Codecs H.264, H.265, VP8/VP9 und ProRes/RLE (mit Transparenz). Einstellungen lassen sich als Standard speichern. |
+| **Warteschlange** | Fortschritt live, Abbrechen, Wiederholen, Log und Befehlszeile je Auftrag. Parallel-Limits pro Typ. |
+| **Dateien** | Ausgabeordner durchsuchen, herunterladen, löschen. |
+| **Einstellungen** | Unterordner, Dateinamen-Vorlagen (`[date]_[channel]_[title]` …), Verhalten bei vorhandenen Dateien, OAuth-Token für Sub-Only-VODs. |
+
+## Installation auf Unraid
+
+### Variante A: Template-Repository (empfohlen)
+1. Unraid → **Docker** → ganz unten **Template Repositories** → `https://github.com/riseitG/docker-TwitchDownloader` eintragen → **Save**.
+2. **Add Container** → Template **TwitchDownloader** wählen.
+3. Pfade prüfen (`/output` = Downloads, `/config` = AppData) → **Apply**.
+4. WebUI über das Container-Icon öffnen (Standard: `http://<unraid-ip>:8080`).
+
+### Variante B: Manuell
+**Add Container** → Repository `ghcr.io/riseitg/docker-twitchdownloader:latest`, Port `8080`, Pfade `/output` und `/config` anlegen.
+
+### Volumes und Variablen
+
+| Ziel | Zweck |
+|---|---|
+| `/output` | Downloads. Unterordner `vods/`, `clips/`, `chats/`, `renders/` und `uploads/` (änderbar) |
+| `/config` | `settings.json`, Auftragsverlauf, `temp/` (Download-Cache), `fonts/` für eigene Schriftarten |
+
+| Variable | Standard | |
+|---|---|---|
+| `PUID` / `PGID` | `99` / `100` | Besitzer der erzeugten Dateien |
+| `UMASK` | `000` | |
+| `WEB_USERNAME` / `WEB_PASSWORD` | leer | Wenn beide gesetzt sind: Login per HTTP Basic Auth |
+| `WEB_PORT` | `8080` | interner Port |
+
+> Tipp: Große VODs werden zuerst in `/config/temp` zwischengespeichert. Liegt AppData auf einem kleinen Cache-Pool, in den **Einstellungen** einen Temp-Ordner unter `/output/.temp` wählen.
+
+Eigene Schriftarten für Chat-Renders: `.ttf`/`.otf` nach `/config/fonts` kopieren und den Container neu starten.
+
+## Automatische Updates
+
+Die GitHub Action [`.github/workflows/build.yml`](.github/workflows/build.yml)
+
+1. prüft **alle 4 Stunden** das neueste Release von `lay295/TwitchDownloader`,
+2. baut bei einer neuen Version das Image (amd64 + arm64), testet es kurz und veröffentlicht es als `:latest` und `:<version>`,
+3. hält die gebaute Version in [`UPSTREAM_VERSION`](UPSTREAM_VERSION) fest.
+
+Unraid erkennt dann am Tag `:latest` einen neuen Digest und zeigt beim Container **„Update ready“** an (bzw. aktualisiert automatisch mit dem Plugin *CA Auto Update Applications*). Auch Änderungen an diesem Repo (`main`) erzeugen ein neues Image.
+
+Manuell anstoßen: GitHub → **Actions** → *Build & Publish* → **Run workflow**.
+
+Eine bestimmte CLI-Version festnageln: Repository `ghcr.io/riseitg/docker-twitchdownloader:1.56.6` verwenden.
+
+### Einmalige Einrichtung nach dem ersten Push
+1. Unter **Actions** prüfen, dass der erste Lauf grün ist.
+2. GitHub → Profil → **Packages** → `docker-twitchdownloader` → **Package settings** → *Change visibility* → **Public**. Sonst kann Unraid das Image nicht ohne Login laden.
+3. Hinweis: GitHub pausiert zeitgesteuerte Workflows nach 60 Tagen ohne Aktivität im Repo. Die automatischen Versions-Commits halten das Repo normalerweise aktiv. Falls doch einmal pausiert, unter *Actions* wieder aktivieren.
+
+## Lokal bauen
+
+```bash
+docker build -t twitchdownloader-web .                       # neueste Upstream-Version
+docker build --build-arg TD_VERSION=1.56.6 -t twitchdownloader-web .
+docker compose up -d
+```
+
+## Aufbau
+
+```
+Dockerfile               Debian slim + ffmpeg + TwitchDownloaderCLI (aus dem offiziellen Release)
+docker/entrypoint.sh     PUID/PGID, Schriftarten, Start von uvicorn
+app/main.py              FastAPI: REST-API + statische Weboberfläche
+app/jobs.py              Warteschlange, startet die CLI, liest den Fortschritt aus
+app/cli.py               erlaubte CLI-Optionen je Modus → Argumente
+app/twitch.py            Metadaten (Titel, Vorschaubild, Qualitäten) über die Twitch-GQL-API
+app/static/              Weboberfläche (HTML/CSS/JS, kein Build-Schritt)
+unraid/                  Unraid-Template + Icon
+```
+
+Die eigentlichen Downloads und Renders macht immer `TwitchDownloaderCLI`. Die Weboberfläche baut nur die Befehlszeile zusammen, die in jedem Auftrag unter **Log** angezeigt wird.
+
+## Lizenz / Credits
+
+TwitchDownloader © lay295 und Mitwirkende ([MIT](https://github.com/lay295/TwitchDownloader/blob/master/LICENSE.txt)). Dieses Projekt ist ein inoffizieller Docker-Wrapper.
