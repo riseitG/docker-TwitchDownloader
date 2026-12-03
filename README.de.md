@@ -21,9 +21,18 @@ Docker-Image mit dem offiziellen **[TwitchDownloaderCLI](https://github.com/lay2
 
 ## Installation auf Unraid
 
-### Variante A: Template-Repository (empfohlen)
-1. Unraid → **Docker** → ganz unten **Template Repositories** → `https://github.com/riseitG/docker-TwitchDownloader` eintragen → **Save**.
-2. **Add Container** → Template **TwitchDownloader** wählen.
+### Variante A: Template installieren (empfohlen)
+
+Aktuelle Unraid-Versionen haben das Feld „Template Repositories“ nicht mehr. Die Template-Datei wird deshalb einmalig auf den USB-Stick kopiert:
+
+1. In Unraid oben rechts das **Terminal** öffnen (Symbol `>_`) und ausführen:
+
+   ```bash
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-TwitchDownloader.xml \
+     https://raw.githubusercontent.com/riseitG/docker-TwitchDownloader/main/unraid/twitchdownloader.xml
+   ```
+
+2. **Docker** → **Add Container** → oben im Feld **Template** unter *User templates* **TwitchDownloader** wählen.
 3. Pfade prüfen (`/output` = Downloads, `/config` = AppData) → **Apply**.
 4. WebUI über das Container-Icon öffnen (Standard: `http://<unraid-ip>:8080`).
 

@@ -16,6 +16,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* the hidden attribute must win over display rules like .grid2 / label { display: … } */
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); display: flex; min-height: 100vh; }
 a { color: var(--accent); }
 code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
