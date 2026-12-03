@@ -125,15 +125,15 @@ def option_args(verb: str, options: dict) -> list[str]:
             try:
                 args.append(f"{flag}={int(float(value))}")
             except (TypeError, ValueError):
-                raise ValueError(f"Ungültige Zahl für {name}")
+                raise ValueError(f"Invalid number for {name}")
         elif kind == "float":
             try:
                 args.append(f"{flag}={float(value):g}")
             except (TypeError, ValueError):
-                raise ValueError(f"Ungültige Zahl für {name}")
+                raise ValueError(f"Invalid number for {name}")
         elif isinstance(kind, list):
             if value not in kind:
-                raise ValueError(f"Ungültiger Wert für {name}")
+                raise ValueError(f"Invalid value for {name}")
             args.append(f"{flag}={value}")
         else:  # val
             text = str(value)

@@ -35,7 +35,7 @@ ROLES = ("admin", "user")
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{2,32}$")
 
 # paths reachable without being logged in
-PUBLIC_PATHS = {"/login.html", "/style.css", "/icon.png", "/favicon.ico", "/api/login", "/api/health", "/api/auth"}
+PUBLIC_PATHS = {"/login.html", "/style.css", "/icon.png", "/i18n.js", "/favicon.ico", "/api/login", "/api/health", "/api/auth"}
 
 # used when login is disabled: everybody is treated as admin
 ANONYMOUS = {"username": None, "role": "admin", "builtin": True}
@@ -69,7 +69,7 @@ def _verify_hash(record: dict, password: str) -> bool:
 
 def validate_password(password: str) -> None:
     if len(password or "") < MIN_PASSWORD:
-        raise ValueError(f"Passwort muss mindestens {MIN_PASSWORD} Zeichen lang sein")
+        raise ValueError(f"Password must be at least {MIN_PASSWORD} characters long")
 
 
 # ------------------------------------------------------------------ user store
@@ -90,7 +90,7 @@ def _load_users() -> dict[str, dict]:
         except FileNotFoundError:
             pass
         except Exception as exc:
-            print(f"[auth] Konnte {USERS_FILE} nicht lesen: {exc}")
+            print(f"[auth] Could not read {USERS_FILE}: {exc}")
         _users = users
     return _users
 
@@ -134,16 +134,16 @@ def list_users() -> list[dict]:
 def create_user(username: str, password: str, role: str) -> dict:
     username = (username or "").strip()
     if not USERNAME_RE.fullmatch(username):
-        raise ValueError("Benutzername: 2–32 Zeichen, nur Buchstaben, Ziffern, . _ -")
+        raise ValueError("Username: 2-32 characters, only letters, digits, . _ -")
     if role not in ROLES:
-        raise ValueError("Ungültige Rolle")
+        raise ValueError("Invalid role")
     validate_password(password)
     if username.lower() == USERNAME.lower():
-        raise ValueError("Dieser Name gehört dem Admin aus dem Unraid-Template")
+        raise ValueError("This name belongs to the admin from the Unraid template")
     with _users_lock:
         users = _load_users()
         if username.lower() in users:
-            raise ValueError("Benutzer existiert bereits")
+            raise ValueError("User already exists")
         users[username.lower()] = {
             "username": username,
             "role": role,
@@ -160,19 +160,19 @@ def create_user(username: str, password: str, role: str) -> dict:
 def update_user(username: str, *, password: str | None = None, role: str | None = None,
                 disabled: bool | None = None) -> dict:
     if ENABLED and username.lower() == USERNAME.lower():
-        raise ValueError("Der Admin aus dem Unraid-Template wird nur dort geändert")
+        raise ValueError("The admin from the Unraid template can only be changed there")
     with _users_lock:
         users = _load_users()
         rec = users.get(username.lower())
         if not rec:
-            raise LookupError("Benutzer nicht gefunden")
+            raise LookupError("User not found")
         if password is not None:
             validate_password(password)
             rec["password"] = hash_password(password)
             rec["version"] = secrets.token_hex(8)  # log out everywhere
         if role is not None:
             if role not in ROLES:
-                raise ValueError("Ungültige Rolle")
+                raise ValueError("Invalid role")
             if role != rec["role"]:
                 rec["role"] = role
                 rec["version"] = secrets.token_hex(8)
@@ -185,18 +185,18 @@ def update_user(username: str, *, password: str | None = None, role: str | None 
 
 def delete_user(username: str) -> None:
     if ENABLED and username.lower() == USERNAME.lower():
-        raise ValueError("Der Admin aus dem Unraid-Template kann nicht gelöscht werden")
+        raise ValueError("The admin from the Unraid template cannot be deleted")
     with _users_lock:
         if _load_users().pop(username.lower(), None) is None:
-            raise LookupError("Benutzer nicht gefunden")
+            raise LookupError("User not found")
         _save_users()
 
 
 def change_own_password(user: dict, current: str, new: str) -> None:
     if user.get("builtin"):
-        raise ValueError("Das Admin-Passwort wird im Unraid-Template geändert")
+        raise ValueError("The admin password is changed in the Unraid template")
     if not check_credentials(user["username"], current):
-        raise ValueError("Aktuelles Passwort ist falsch")
+        raise ValueError("Current password is wrong")
     update_user(user["username"], password=new)
 
 
@@ -302,18 +302,18 @@ async def attempt_login(ip: str, username: str, password: str) -> dict:
     async with _login_lock:
         remaining = lockout_remaining(ip)
         if remaining:
-            raise LoginError(f"Zu viele Fehlversuche. Bitte in {remaining // 60 + 1} Minuten erneut versuchen.", True)
+            raise LoginError(f"Too many failed attempts. Please try again in {remaining // 60 + 1} minutes.", True)
         user = await asyncio.to_thread(check_credentials, username, password)
         if user:
             _fails.pop(ip, None)
             if not user.get("builtin"):
                 _mark_login(user["username"])
-            print(f"[auth] Login erfolgreich: {user['username']} von {ip}")
+            print(f"[auth] Login successful: {user['username']} from {ip}")
             return user
         _fails.setdefault(ip, []).append(time.time())
         left = MAX_FAILS - len(_recent_fails(ip))
-        print(f"[auth] Fehlgeschlagener Login von {ip} (Benutzer: {username!r})")
+        print(f"[auth] Failed login from {ip} (user: {username!r})")
         await asyncio.sleep(1)  # throttles brute force globally because the lock is held
         if left <= 0:
-            raise LoginError("Zu viele Fehlversuche. Zugang für 15 Minuten gesperrt.", True)
-        raise LoginError(f"Benutzername oder Passwort falsch ({left} Versuche übrig).")
+            raise LoginError("Too many failed attempts. Access locked for 15 minutes.", True)
+        raise LoginError(f"Wrong username or password ({left} attempts left).")

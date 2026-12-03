@@ -14,11 +14,11 @@ async function api(path, opts = {}) {
   const r = await fetch(path, init);
   if (r.status === 401) {
     location.href = '/login.html';
-    throw new Error('Nicht angemeldet');
+    throw new Error(trServer('Not logged in'));
   }
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`;
-    try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch {}
+    try { const j = await r.json(); msg = typeof j.detail === 'string' ? trServer(j.detail) : JSON.stringify(j.detail); } catch {}
     throw new Error(msg);
   }
   return r.json();
@@ -43,7 +43,8 @@ function fmtSize(b) {
   while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
   return `${b.toFixed(i ? 1 : 0)} ${u[i]}`;
 }
-const fmtDate = (v) => v ? new Date(typeof v === 'number' ? v * 1000 : v).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const locale = () => (LANG === 'de' ? 'de-DE' : 'en-GB');
+const fmtDate = (v) => v ? new Date(typeof v === 'number' ? v * 1000 : v).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
 const TIME_RE = /^(\d+(\.\d+)?(ms|s|m|h)?|(\d+\.)?\d{1,2}(:\d{1,2}){1,2}(\.\d+)?)$/;
 
 async function busy(btn, fn) {
@@ -62,7 +63,7 @@ function collect(root) {
     else if (el.type === 'number') { if (el.value === '') continue; v = Number(el.value); }
     else { v = el.value; if (v === '') continue; }
     if (['beginning', 'ending'].includes(el.dataset.opt) && !TIME_RE.test(String(v).trim())) {
-      throw new Error(`Ungültige Zeitangabe: "${v}" (Format h:mm:ss)`);
+      throw new Error(t('common.invalidTime', { v }));
     }
     o[el.dataset.opt] = v;
   }
@@ -86,11 +87,11 @@ function infoCard(info) {
     <div class="body">
       <h2>${esc(info.title)}</h2>
       <dl>
-        <dt>Kanal</dt><dd>${esc(info.channel)}</dd>
-        <dt>Datum</dt><dd>${fmtDate(info.created)}</dd>
-        <dt>Länge</dt><dd>${fmtDuration(info.length)}</dd>
-        ${info.game ? `<dt>Kategorie</dt><dd>${esc(info.game)}</dd>` : ''}
-        <dt>Aufrufe</dt><dd>${Number(info.views || 0).toLocaleString('de-DE')}</dd>
+        <dt>${t('info.channel')}</dt><dd>${esc(info.channel)}</dd>
+        <dt>${t('info.date')}</dt><dd>${fmtDate(info.created)}</dd>
+        <dt>${t('info.length')}</dt><dd>${fmtDuration(info.length)}</dd>
+        ${info.game ? `<dt>${t('info.game')}</dt><dd>${esc(info.game)}</dd>` : ''}
+        <dt>${t('info.views')}</dt><dd>${Number(info.views || 0).toLocaleString(locale())}</dd>
         <dt>ID</dt><dd>${esc(info.id)}</dd>
       </dl>
     </div>`;
@@ -99,8 +100,8 @@ const metaOf = (info) => ({ title: info.title, channel: info.channel, thumbnail:
 
 function fillQualities(select, qualities) {
   select.innerHTML = qualities.length
-    ? qualities.map((q) => `<option value="${esc(q.value)}">${esc(q.label)}</option>`).join('')
-    : '<option value="">Beste verfügbare</option>';
+    ? qualities.map((q) => `<option value="${esc(q.value)}">${esc(q.value === 'audio' ? t('quality.audio') : q.label)}</option>`).join('')
+    : `<option value="">${t('common.bestAvailable')}</option>`;
 }
 
 function linkCheckbox(parent, child) {
@@ -149,7 +150,7 @@ async function fetchVod() {
     vod.info = info;
     $('#vod-info').innerHTML = infoCard(info);
     fillQualities($('#vod-quality'), info.qualities);
-    if (!info.qualities.length) toast('Qualitäten konnten nicht geladen werden (Sub-Only? OAuth in den Einstellungen setzen). Es wird die beste verfügbare geladen.');
+    if (!info.qualities.length) toast(t('vod.noQualities'));
     $('#vod-filename').value = info.names.vod;
     $('#vod-end').value = fmtDuration(info.length);
     $('#vod-trim-start').checked = $('#vod-trim-end').checked = false;
@@ -180,12 +181,12 @@ $('#vod-queue').onclick = () => busy($('#vod-queue'), async () => {
       options: chatOpts, meta: metaOf(info), render_after: $('#vod-render').checked,
     });
   }
-  toast('Zur Warteschlange hinzugefügt', 'ok');
+  toast(t('common.added'), 'ok');
 });
 
 async function bulkQueue(kind) {
   const urls = $(`#${kind}-bulk-urls`).value.split(/\s+/).filter(Boolean);
-  if (!urls.length) throw new Error('Keine URLs eingetragen');
+  if (!urls.length) throw new Error(t('bulk.noUrls'));
   const options = collect($(`#${kind}-bulk-form`));
   const withChat = kind === 'vod' && $('#vod-bulk-chat').checked;
   const res = await api('/api/jobs/bulk', {
@@ -196,8 +197,8 @@ async function bulkQueue(kind) {
     },
   });
   refreshJobs();
-  toast(`${res.created.length} Auftrag/Aufträge hinzugefügt`, 'ok');
-  res.errors.forEach((e) => toast(`${e.url}: ${e.error}`, 'error'));
+  toast(t('bulk.added', { n: res.created.length }), 'ok');
+  res.errors.forEach((e) => toast(`${e.url}: ${trServer(e.error)}`, 'error'));
   if (!res.errors.length) $(`#${kind}-bulk-urls`).value = '';
 }
 $('#vod-bulk-queue').onclick = () => busy($('#vod-bulk-queue'), () => bulkQueue('vod'));
@@ -230,7 +231,7 @@ $('#clip-queue').onclick = () => busy($('#clip-queue'), async () => {
       options: { 'embed-images': true }, meta: metaOf(info), render_after: $('#clip-render').checked,
     });
   }
-  toast('Zur Warteschlange hinzugefügt', 'ok');
+  toast(t('common.added'), 'ok');
 });
 
 /* ================================================================ Chat download */
@@ -266,7 +267,7 @@ $('#chat-queue').onclick = () => busy($('#chat-queue'), async () => {
     options: collect($('#chat-form')), meta: metaOf(chat.info),
     render_after: fmt === '.json' && $('#chat-render').checked,
   });
-  toast('Zur Warteschlange hinzugefügt', 'ok');
+  toast(t('common.added'), 'ok');
 });
 
 /* ================================================================ chat files (update + render) */
@@ -277,7 +278,7 @@ async function loadChatFiles() {
       const cur = sel.value;
       sel.innerHTML = files.length
         ? files.map((f) => `<option value="${esc(f.path)}">${esc(f.path)} · ${fmtSize(f.size)}</option>`).join('')
-        : '<option value="">Keine Chat-Dateien gefunden – zuerst einen Chat herunterladen oder hochladen</option>';
+        : `<option value="">${t('common.noChatFiles')}</option>`;
       if (cur && files.some((f) => f.path === cur)) sel.value = cur;
       sel.dispatchEvent(new Event('change'));
     }
@@ -293,7 +294,7 @@ $$('[data-upload]').forEach((input) => {
       await loadChatFiles();
       const sel = document.getElementById(input.dataset.upload);
       sel.value = res.path; sel.dispatchEvent(new Event('change'));
-      toast('Hochgeladen', 'ok');
+      toast(t('common.uploaded'), 'ok');
     } catch (e) { toast(e.message, 'error'); }
     input.value = '';
   });
@@ -312,31 +313,32 @@ $('#update-form [data-opt=compression]').addEventListener('change', syncUpdateFo
 $('#update-input').addEventListener('change', () => { if ($('#update-input').value) $('#update-filename').value = `${stemOf($('#update-input').value)}_updated`; });
 $('#update-queue').onclick = () => busy($('#update-queue'), async () => {
   const input = $('#update-input').value;
-  if (!input) throw new Error('Bitte eine Chat-Datei wählen');
+  if (!input) throw new Error(t('common.pickChat'));
   await queueJob({
     verb: 'chatupdate', input, filename: $('#update-filename').value, ext: $('#update-format').value,
     options: collect($('#update-form')), meta: { title: input.split('/').pop() },
   });
-  toast('Zur Warteschlange hinzugefügt', 'ok');
+  toast(t('common.added'), 'ok');
 });
 
 /* ================================================================ Chat render */
 const CODECS = {
   '.mp4': { h264: ['H.264', '-c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p "{save_path}"'], h265: ['H.265 / HEVC', '-c:v libx265 -preset veryfast -crf 18 -pix_fmt yuv420p "{save_path}"'] },
-  '.mkv': { h264: ['H.264', '-c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p "{save_path}"'], h265: ['H.265 / HEVC', '-c:v libx265 -preset veryfast -crf 18 -pix_fmt yuv420p "{save_path}"'], vp9: ['VP9 (Transparenz)', '-c:v libvpx-vp9 -crf 18 -b:v 2M -pix_fmt yuva420p "{save_path}"'] },
-  '.webm': { vp9: ['VP9 (Transparenz)', '-c:v libvpx-vp9 -crf 18 -b:v 2M -pix_fmt yuva420p "{save_path}"'], vp8: ['VP8 (Transparenz)', '-c:v libvpx -crf 18 -b:v 2M -pix_fmt yuva420p -auto-alt-ref 0 "{save_path}"'] },
-  '.mov': { prores: ['ProRes 4444 (Transparenz)', '-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le "{save_path}"'], rle: ['QuickTime RLE (Transparenz)', '-c:v qtrle -pix_fmt argb "{save_path}"'], h264: ['H.264', '-c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p "{save_path}"'] },
+  '.mkv': { h264: ['H.264', '-c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p "{save_path}"'], h265: ['H.265 / HEVC', '-c:v libx265 -preset veryfast -crf 18 -pix_fmt yuv420p "{save_path}"'], vp9: ['VP9 (+alpha)', '-c:v libvpx-vp9 -crf 18 -b:v 2M -pix_fmt yuva420p "{save_path}"'] },
+  '.webm': { vp9: ['VP9 (+alpha)', '-c:v libvpx-vp9 -crf 18 -b:v 2M -pix_fmt yuva420p "{save_path}"'], vp8: ['VP8 (+alpha)', '-c:v libvpx -crf 18 -b:v 2M -pix_fmt yuva420p -auto-alt-ref 0 "{save_path}"'] },
+  '.mov': { prores: ['ProRes 4444 (+alpha)', '-c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le "{save_path}"'], rle: ['QuickTime RLE (+alpha)', '-c:v qtrle -pix_fmt argb "{save_path}"'], h264: ['H.264', '-c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p "{save_path}"'] },
 };
-const SCALES = { emote: 'Emotes', badge: 'Badges', emoji: 'Emojis', avatar: 'Avatare', username: 'Benutzernamen', vertical: 'Vertikaler Abstand',
-  'side-padding': 'Seitenabstand', 'section-height': 'Zeilenhöhe', 'word-space': 'Wortabstand', 'emote-space': 'Emote-Abstand',
-  'highlight-stroke': 'Hervorhebung Strich', 'highlight-indent': 'Hervorhebung Einzug' };
-$('#scale-fields').innerHTML = Object.entries(SCALES)
-  .map(([k, l]) => `<label>${l}<input type="number" step="0.05" min="0.1" value="1" data-opt="scale-${k}"></label>`).join('');
+const SCALES = ['emote', 'badge', 'emoji', 'avatar', 'username', 'vertical', 'side-padding', 'section-height',
+  'word-space', 'emote-space', 'highlight-stroke', 'highlight-indent'];
+$('#scale-fields').innerHTML = SCALES
+  .map((k) => `<label><span data-i18n="scale.${k}"></span><input type="number" step="0.05" min="0.1" value="1" data-opt="scale-${k}"></label>`).join('');
+applyI18n($('#scale-fields'));
 
 function fillCodecs(selected) {
   const container = $('#render-container').value;
   const codecs = CODECS[container];
-  $('#render-codec').innerHTML = Object.entries(codecs).map(([k, [label]]) => `<option value="${k}">${label}</option>`).join('');
+  $('#render-codec').innerHTML = Object.entries(codecs)
+    .map(([k, [label]]) => `<option value="${k}">${label.replace('+alpha', t('render.transparency'))}</option>`).join('');
   $('#render-codec').value = selected && codecs[selected] ? selected : Object.keys(codecs)[0];
 }
 function applyCodec() {
@@ -361,7 +363,7 @@ $$('[data-color-for]').forEach((picker) => {
     saveRenderLocal();
   });
 });
-$$('#render-form [data-opt$="-color"]').forEach((t) => t.addEventListener('change', syncColorPickers));
+$$('#render-form [data-opt$="-color"]').forEach((field) => field.addEventListener('change', syncColorPickers));
 
 function syncBadgeBits() {
   $('#badge-filter').value = $$('#badge-bits input:checked').reduce((a, c) => a + Number(c.value), 0);
@@ -398,20 +400,20 @@ $('#render-form').addEventListener('change', saveRenderLocal);
 $('#render-input').addEventListener('change', () => { if ($('#render-input').value) $('#render-filename').value = stemOf($('#render-input').value); });
 $('#render-save-default').onclick = () => busy($('#render-save-default'), async () => {
   state.settings = await api('/api/settings', { method: 'PUT', body: { ...state.settings, render_defaults: renderState() } });
-  toast('Als Standard für automatisches Rendern gespeichert', 'ok');
+  toast(t('render.savedDefault'), 'ok');
 });
 $('#render-reset').onclick = () => {
-  if (!confirm('Alle Render-Einstellungen auf Werkseinstellungen zurücksetzen?')) return;
+  if (!confirm(t('render.confirmReset'))) return;
   // the HTML holds the factory defaults: store an empty state and reload
   localStorage.setItem('render-form', JSON.stringify({ ext: '.mp4', codec: 'h264', options: {} }));
   location.reload();
 };
 $('#render-queue').onclick = () => busy($('#render-queue'), async () => {
   const input = $('#render-input').value;
-  if (!input) throw new Error('Bitte eine Chat-Datei wählen');
+  if (!input) throw new Error(t('common.pickChat'));
   const s = renderState();
   await queueJob({ verb: 'chatrender', input, filename: $('#render-filename').value, ext: s.ext, options: s.options, meta: { title: input.split('/').pop() } });
-  toast('Render-Auftrag hinzugefügt', 'ok');
+  toast(t('render.added'), 'ok');
 });
 
 async function loadFonts() {
@@ -424,7 +426,6 @@ async function loadFonts() {
 }
 
 /* ================================================================ Queue */
-const STATUS_LABEL = { queued: 'Wartet', running: 'Läuft', done: 'Fertig', failed: 'Fehler', cancelled: 'Abgebrochen' };
 const jobEls = new Map();
 
 async function refreshJobs() {
@@ -437,24 +438,27 @@ async function refreshJobs() {
 
 function jobHtml(j) {
   const pct = j.progress != null ? Math.round(j.progress) : null;
-  const status = j.status === 'running' ? `${pct != null ? pct + '% · ' : ''}${j.status_text || ''}` : (j.status_text || STATUS_LABEL[j.status]);
+  const statusLabel = t(`status.${j.status}`);
+  const typeLabel = t(`type.${j.verb}`);
+  const text = trServer(j.status_text || '');
+  const status = j.status === 'running' ? `${pct != null ? pct + '% · ' : ''}${text}` : (text || statusLabel);
   const dl = j.status === 'done' && j.output_rel
-    ? `<a class="btn small" href="/api/files/download?path=${encodeURIComponent(j.output_rel)}">Download</a>` : '';
+    ? `<a class="btn small" href="/api/files/download?path=${encodeURIComponent(j.output_rel)}">${t('common.download')}</a>` : '';
   const actions = [
     dl,
-    ['queued', 'running'].includes(j.status) ? `<button class="btn small danger" data-act="cancel">Abbrechen</button>` : '',
-    ['failed', 'cancelled', 'done'].includes(j.status) ? `<button class="btn small" data-act="retry">Wiederholen</button>` : '',
-    `<button class="btn small" data-act="log">Log</button>`,
-    !['queued', 'running'].includes(j.status) ? `<button class="btn small danger" data-act="remove" title="Aus Liste entfernen">✕</button>` : '',
+    ['queued', 'running'].includes(j.status) ? `<button class="btn small danger" data-act="cancel">${t('queue.cancel')}</button>` : '',
+    ['failed', 'cancelled', 'done'].includes(j.status) ? `<button class="btn small" data-act="retry">${t('queue.retry')}</button>` : '',
+    `<button class="btn small" data-act="log">${t('queue.log')}</button>`,
+    !['queued', 'running'].includes(j.status) ? `<button class="btn small danger" data-act="remove" title="${t('queue.removeTitle')}">✕</button>` : '',
   ].join('');
   const file = (j.output || '').split('/').pop();
   return `
-    <div class="thumb" style="${j.thumbnail ? `background-image:url('${esc(j.thumbnail)}')` : ''}">${j.thumbnail ? '' : esc(j.type_label)}</div>
+    <div class="thumb" style="${j.thumbnail ? `background-image:url('${esc(j.thumbnail)}')` : ''}">${j.thumbnail ? '' : esc(typeLabel)}</div>
     <div style="min-width:0">
       <div class="job-title">${esc(j.title)}</div>
-      <div class="job-sub"><span class="tag">${esc(j.type_label)}</span>${j.channel ? esc(j.channel) + ' · ' : ''}${esc(file)}${j.created_by && state.me?.auth_enabled ? ' · von ' + esc(j.created_by) : ''}</div>
+      <div class="job-sub"><span class="tag">${esc(typeLabel)}</span>${j.channel ? esc(j.channel) + ' · ' : ''}${esc(file)}${j.created_by && state.me?.auth_enabled ? ' · ' + esc(t('queue.by', { name: j.created_by })) : ''}</div>
       <div class="progress"><div style="width:${j.status === 'done' ? 100 : pct ?? 0}%"></div></div>
-      <div class="job-status">${esc(STATUS_LABEL[j.status])} · ${esc(status)}</div>
+      <div class="job-status">${esc(statusLabel)} · ${esc(status)}</div>
     </div>
     <div class="job-actions">${actions}</div>`;
 }
@@ -489,7 +493,7 @@ $('#queue-list').addEventListener('click', async (e) => {
   const id = btn.closest('.job').dataset.id;
   try {
     if (btn.dataset.act === 'cancel') await api(`/api/jobs/${id}/cancel`, { method: 'POST' });
-    if (btn.dataset.act === 'retry') { await api(`/api/jobs/${id}/retry`, { method: 'POST' }); toast('Erneut eingereiht', 'ok'); }
+    if (btn.dataset.act === 'retry') { await api(`/api/jobs/${id}/retry`, { method: 'POST' }); toast(t('queue.requeued'), 'ok'); }
     if (btn.dataset.act === 'remove') await api(`/api/jobs/${id}`, { method: 'DELETE' });
     if (btn.dataset.act === 'log') return openLog(id);
     refreshJobs();
@@ -513,7 +517,7 @@ async function openLog(id) {
       $('#log-command').textContent = j.command;
       const pre = $('#log-body');
       const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
-      pre.textContent = j.log.join('\n') || '(noch keine Ausgabe)';
+      pre.textContent = j.log.join('\n') || t('queue.noOutput');
       if (atBottom) pre.scrollTop = pre.scrollHeight;
       if (!['queued', 'running'].includes(j.status)) { clearInterval(logTimer); logTimer = null; }
     } catch (e) { toast(e.message, 'error'); }
@@ -545,7 +549,8 @@ async function loadFiles(path = '') {
     const parts = res.path ? res.path.split('/') : [];
     $('#files-crumbs').innerHTML = [`<a data-path="">Downloads</a>`,
       ...parts.map((p, i) => `<span>/</span><a data-path="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</a>`)].join('');
-    $('#files-free').textContent = `${fmtSize(res.free)} frei von ${fmtSize(res.total)}`;
+    state.filesFree = res;
+    $('#files-free').textContent = t('files.free', { free: fmtSize(res.free), total: fmtSize(res.total) });
     const children = new Map([[res.path, res.entries]]);
     // reload every unfolded folder below the current one
     const open = [...state.expanded].filter((p) => p !== res.path && isInside(p, res.path));
@@ -573,7 +578,7 @@ async function toggleDir(path) {
   renderFiles();
 }
 
-const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 state.fileSort = (() => {
   try { return JSON.parse(localStorage.getItem('file-sort')) || { key: 'name', dir: 'asc' }; } catch { return { key: 'name', dir: 'asc' }; }
 })();
@@ -595,8 +600,8 @@ function fileRow(e, depth) {
   const open = state.expanded.has(e.path);
   const indent = `style="padding-left:${depth * 22}px"`;
   const name = e.dir
-    ? `<button class="twisty${open ? ' open' : ''}" data-toggle="${esc(e.path)}" title="${open ? 'Zuklappen' : 'Aufklappen'}">▸</button>
-       <span class="ficon">📁</span><a class="dir" data-path="${esc(e.path)}" title="Ordner öffnen">${esc(e.name)}</a>`
+    ? `<button class="twisty${open ? ' open' : ''}" data-toggle="${esc(e.path)}" title="${t(open ? 'files.fold' : 'files.unfold')}">▸</button>
+       <span class="ficon">📁</span><a class="dir" data-path="${esc(e.path)}" title="${t('files.open')}">${esc(e.name)}</a>`
     : `<span class="twisty-space"></span><span class="ficon">📄</span>
        <a href="/api/files/download?path=${encodeURIComponent(e.path)}&inline=1" target="_blank" draggable="false">${esc(e.name)}</a>`;
   return `
@@ -604,9 +609,9 @@ function fileRow(e, depth) {
       <td class="name"><div class="tree" ${indent}>${name}</div></td>
       <td class="num">${e.dir ? '' : fmtSize(e.size)}</td>
       <td class="num">${fmtDate(e.mtime)}</td>
-      <td class="actions">${e.dir ? '' : `<a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}" draggable="false">Download</a>`}
-        <button class="btn small" data-rename="${esc(e.path)}">Umbenennen</button>
-        <button class="btn small danger" data-delete="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">Löschen</button></td>
+      <td class="actions">${e.dir ? '' : `<a class="btn small" href="/api/files/download?path=${encodeURIComponent(e.path)}" draggable="false">${t('common.download')}</a>`}
+        <button class="btn small" data-rename="${esc(e.path)}">${t('common.rename')}</button>
+        <button class="btn small danger" data-delete="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">${t('common.delete')}</button></td>
     </tr>`;
 }
 
@@ -624,14 +629,14 @@ function renderFiles() {
       if (!e.dir || !state.expanded.has(e.path)) continue;
       const sub = state.children.get(e.path);
       const pad = `style="padding-left:${(depth + 1) * 22 + 34}px"`;
-      if (!sub) rows.push(`<tr class="tree-note"><td colspan="4"><div ${pad}>lädt …</div></td></tr>`);
-      else if (!sub.length) rows.push(`<tr class="tree-note" data-drop-dir="${esc(e.path)}"><td colspan="4"><div ${pad}>leer</div></td></tr>`);
+      if (!sub) rows.push(`<tr class="tree-note"><td colspan="4"><div ${pad}>${t('files.loading')}</div></td></tr>`);
+      else if (!sub.length) rows.push(`<tr class="tree-note" data-drop-dir="${esc(e.path)}"><td colspan="4"><div ${pad}>${t('files.emptyShort')}</div></td></tr>`);
       else walk(e.path, depth + 1);
     }
   };
   walk(state.filesPath, 0);
   $('#files-body').innerHTML = rows.length ? rows.join('')
-    : '<tr class="tree-note"><td colspan="4" class="muted">Ordner ist leer</td></tr>';
+    : `<tr class="tree-note"><td colspan="4" class="muted">${t('files.empty')}</td></tr>`;
 }
 
 $$('table.files th[data-sort]').forEach((th) => th.addEventListener('click', () => {
@@ -654,15 +659,14 @@ $('#page-files').addEventListener('click', async (e) => {
   if (ren) return renameEntry(ren.dataset.rename);
   const del = e.target.closest('[data-delete]');
   if (del) {
-    const what = del.dataset.dir ? 'Ordner samt Inhalt' : 'Datei';
-    if (!confirm(`${what} "${del.dataset.delete}" wirklich löschen?`)) return;
+    if (!confirm(t(del.dataset.dir ? 'files.confirmDeleteDir' : 'files.confirmDeleteFile', { name: del.dataset.delete }))) return;
     try { await api(`/api/files?path=${encodeURIComponent(del.dataset.delete)}`, { method: 'DELETE' }); loadFiles(state.filesPath); }
     catch (err) { toast(err.message, 'error'); }
   }
 });
 $('#files-refresh').onclick = () => loadFiles(state.filesPath);
 $('#files-mkdir').onclick = async () => {
-  const name = prompt('Name des neuen Ordners:');
+  const name = prompt(t('files.newFolderPrompt'));
   if (!name || !name.trim()) return;
   try {
     await api('/api/files/mkdir', { method: 'POST', body: { parent: state.filesPath, name: name.trim() } });
@@ -682,12 +686,12 @@ function remapExpanded(oldPath, newPath) {
 
 async function renameEntry(path) {
   const oldName = path.split('/').pop();
-  const name = prompt('Neuer Name:', oldName);
+  const name = prompt(t('files.renamePrompt'), oldName);
   if (name == null || !name.trim() || name.trim() === oldName) return;
   try {
     const res = await api('/api/files/rename', { method: 'POST', body: { path, name: name.trim() } });
     remapExpanded(path, res.path);
-    toast(`Umbenannt in „${res.path.split('/').pop()}“`, 'ok');
+    toast(t('files.renamed', { name: res.path.split('/').pop() }), 'ok');
   } catch (err) { toast(err.message, 'error'); }
   loadFiles(state.filesPath);
 }
@@ -737,11 +741,11 @@ $('#files-body').addEventListener('dragend', () => {
 });
 $('#page-files').addEventListener('dragover', (e) => {
   if (dragging == null) return;
-  const t = dropTargetFor(e.target);
-  if (!t || !canDrop(dragging, t.dest)) { setDropTarget(null); return; }
+  const target = dropTargetFor(e.target);
+  if (!target || !canDrop(dragging, target.dest)) { setDropTarget(null); return; }
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
-  setDropTarget(t.el);
+  setDropTarget(target.el);
 });
 $('#page-files').addEventListener('dragleave', (e) => {
   if (!e.relatedTarget || !$('#page-files').contains(e.relatedTarget)) setDropTarget(null);
@@ -750,15 +754,15 @@ $('#page-files').addEventListener('drop', async (e) => {
   if (dragging == null) return;
   e.preventDefault();
   const src = dragging;
-  const t = dropTargetFor(e.target);
+  const target = dropTargetFor(e.target);
   setDropTarget(null);
   dragging = null;
-  if (!t || !canDrop(src, t.dest)) return;
+  if (!target || !canDrop(src, target.dest)) return;
   try {
-    const res = await api('/api/files/move', { method: 'POST', body: { src, dest_dir: t.dest } });
+    const res = await api('/api/files/move', { method: 'POST', body: { src, dest_dir: target.dest } });
     remapExpanded(src, res.path);
-    if (t.dest !== state.filesPath && isInside(t.dest, state.filesPath)) state.expanded.add(t.dest);
-    toast(`„${src.split('/').pop()}“ verschoben nach ${t.dest ? `/${t.dest}` : 'Downloads'}`, 'ok');
+    if (target.dest !== state.filesPath && isInside(target.dest, state.filesPath)) state.expanded.add(target.dest);
+    toast(t('files.moved', { name: src.split('/').pop(), dest: target.dest ? `/${target.dest}` : 'Downloads' }), 'ok');
   } catch (err) { toast(err.message, 'error'); }
   loadFiles(state.filesPath);
 });
@@ -784,22 +788,22 @@ $('#settings-form').addEventListener('submit', async (e) => {
   try {
     state.settings = await api('/api/settings', { method: 'PUT', body: s });
     fillSettings(state.settings);
-    toast('Einstellungen gespeichert', 'ok');
+    toast(t('settings.saved'), 'ok');
   } catch (err) { toast(err.message, 'error'); }
 });
 $('[data-toggle-pw]').onclick = () => { const i = $('[name=oauth]'); i.type = i.type === 'password' ? 'text' : 'password'; };
 $('#cache-clear').onclick = () => busy($('#cache-clear'), async () => {
   const r = await api('/api/cache/clear', { method: 'POST' });
-  toast(`Cache geleert (${r.removed} Einträge)`, 'ok');
+  toast(t('settings.cacheCleared', { n: r.removed }), 'ok');
 });
 
 /* ================================================================ Users */
 const isAdmin = () => (state.me?.role ?? 'admin') === 'admin';
-const ROLE_LABEL = { admin: 'Admin', user: 'Benutzer' };
+const roleLabel = (role) => t(`role.${role}`);
 
 async function loadUsers() {
   const me = state.me || {};
-  $('#me-info').innerHTML = `Angemeldet als <strong>${esc(me.username)}</strong> · ${ROLE_LABEL[me.role] || me.role}`;
+  $('#me-info').innerHTML = t('users.me', { name: esc(me.username), role: esc(roleLabel(me.role)) });
   $('#password-fields').hidden = !!me.builtin;
   $('#builtin-hint').hidden = !me.builtin;
   if (!isAdmin()) return;
@@ -809,15 +813,15 @@ async function loadUsers() {
       const self = u.username === me.username;
       const locked = u.builtin || self;
       return `<tr data-user="${esc(u.username)}">
-        <td class="name"><strong>${esc(u.username)}</strong>${u.builtin ? ' <span class="muted small">(Unraid-Template)</span>' : ''}${self ? ' <span class="muted small">(du)</span>' : ''}</td>
-        <td>${locked ? `<span class="role ${u.role}">${ROLE_LABEL[u.role]}</span>`
-          : `<select data-act="role"><option value="user"${u.role === 'user' ? ' selected' : ''}>Benutzer</option><option value="admin"${u.role === 'admin' ? ' selected' : ''}>Admin</option></select>`}</td>
-        <td>${u.disabled ? '<span class="status-off">Deaktiviert</span>' : 'Aktiv'}</td>
-        <td class="num">${u.builtin ? '–' : (fmtDate(u.last_login) || 'noch nie')}</td>
+        <td class="name"><strong>${esc(u.username)}</strong>${u.builtin ? ` <span class="muted small">${t('users.fromTemplate')}</span>` : ''}${self ? ` <span class="muted small">${t('users.you')}</span>` : ''}</td>
+        <td>${locked ? `<span class="role ${u.role}">${roleLabel(u.role)}</span>`
+          : `<select data-act="role"><option value="user"${u.role === 'user' ? ' selected' : ''}>${roleLabel('user')}</option><option value="admin"${u.role === 'admin' ? ' selected' : ''}>${roleLabel('admin')}</option></select>`}</td>
+        <td>${u.disabled ? `<span class="status-off">${t('users.disabled')}</span>` : t('users.active')}</td>
+        <td class="num">${u.builtin ? '–' : (fmtDate(u.last_login) || t('users.never'))}</td>
         <td class="actions">${locked ? '' : `
-          <button class="btn small" data-act="password">Passwort setzen</button>
-          <button class="btn small" data-act="toggle">${u.disabled ? 'Aktivieren' : 'Deaktivieren'}</button>
-          <button class="btn small danger" data-act="delete">Löschen</button>`}</td>
+          <button class="btn small" data-act="password">${t('users.setPassword')}</button>
+          <button class="btn small" data-act="toggle" data-disable="${u.disabled ? '' : 1}">${t(u.disabled ? 'users.enable' : 'users.disable')}</button>
+          <button class="btn small danger" data-act="delete">${t('common.delete')}</button>`}</td>
       </tr>`;
     }).join('');
   } catch (e) { toast(e.message, 'error'); }
@@ -829,18 +833,18 @@ $('#users-body').addEventListener('click', async (e) => {
   const path = `/api/users/${encodeURIComponent(name)}`;
   try {
     if (btn.dataset.act === 'password') {
-      const pw = prompt(`Neues Passwort für ${name} (mind. 8 Zeichen):`);
+      const pw = prompt(t('users.pwPrompt', { name }));
       if (!pw) return;
       await api(path, { method: 'PATCH', body: { password: pw } });
-      toast(`Passwort für ${name} geändert, alte Sitzungen abgemeldet`, 'ok');
+      toast(t('users.pwChanged', { name }), 'ok');
     } else if (btn.dataset.act === 'toggle') {
-      const disable = btn.textContent.trim() === 'Deaktivieren';
+      const disable = !!btn.dataset.disable;
       await api(path, { method: 'PATCH', body: { disabled: disable } });
-      toast(disable ? `${name} deaktiviert` : `${name} aktiviert`, 'ok');
+      toast(t(disable ? 'users.disabledMsg' : 'users.enabledMsg', { name }), 'ok');
     } else if (btn.dataset.act === 'delete') {
-      if (!confirm(`Benutzer "${name}" wirklich löschen?`)) return;
+      if (!confirm(t('users.confirmDelete', { name }))) return;
       await api(path, { method: 'DELETE' });
-      toast(`${name} gelöscht`, 'ok');
+      toast(t('users.deleted', { name }), 'ok');
     }
   } catch (err) { toast(err.message, 'error'); }
   loadUsers();
@@ -850,7 +854,7 @@ $('#users-body').addEventListener('change', async (e) => {
   const name = sel.closest('tr').dataset.user;
   try {
     await api(`/api/users/${encodeURIComponent(name)}`, { method: 'PATCH', body: { role: sel.value } });
-    toast(`${name} ist jetzt ${ROLE_LABEL[sel.value]}`, 'ok');
+    toast(t('users.roleChanged', { name, role: roleLabel(sel.value) }), 'ok');
   } catch (err) { toast(err.message, 'error'); }
   loadUsers();
 });
@@ -859,7 +863,7 @@ $('#user-create').addEventListener('submit', async (e) => {
   const f = e.target;
   try {
     await api('/api/users', { method: 'POST', body: { username: f.username.value.trim(), password: f.password.value, role: f.role.value } });
-    toast(`Benutzer ${f.username.value.trim()} angelegt`, 'ok');
+    toast(t('users.created', { name: f.username.value.trim() }), 'ok');
     f.reset();
     loadUsers();
   } catch (err) { toast(err.message, 'error'); }
@@ -867,10 +871,10 @@ $('#user-create').addEventListener('submit', async (e) => {
 $('#password-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
-  if (f.new.value !== f.repeat.value) return toast('Die neuen Passwörter stimmen nicht überein', 'error');
+  if (f.new.value !== f.repeat.value) return toast(t('users.mismatch'), 'error');
   try {
     await api('/api/me/password', { method: 'POST', body: { current: f.current.value, new: f.new.value } });
-    toast('Passwort geändert. Andere Sitzungen wurden abgemeldet.', 'ok');
+    toast(t('users.ownChanged'), 'ok');
     f.reset();
   } catch (err) { toast(err.message, 'error'); }
 });
@@ -879,8 +883,43 @@ $('#logout').onclick = async () => {
   try { await fetch('/api/logout', { method: 'POST' }); } finally { location.href = '/login.html'; }
 };
 
+/* ================================================================ language */
+function renderWhoami() {
+  const me = state.me;
+  if (!me?.auth_enabled) return;
+  $('#whoami').hidden = false;
+  $('#whoami').textContent = t(me.role === 'admin' ? 'auth.whoami.admin' : 'auth.whoami', { name: me.username });
+}
+
+function refillQualities(select, info) {
+  if (!info) return;
+  const current = select.value;
+  fillQualities(select, info.qualities);
+  select.value = current;
+}
+
+// Static texts are switched by applyI18n(); everything built in JS is rebuilt here.
+document.addEventListener('langchange', () => {
+  renderWhoami();
+  for (const [key, info] of [['vod', vod.info], ['clip', clip.info], ['chat', chat.info]]) {
+    if (info) $(`#${key}-info`).innerHTML = infoCard(info);
+  }
+  refillQualities($('#vod-quality'), vod.info);
+  refillQualities($('#clip-quality'), clip.info);
+  fillCodecs($('#render-codec').value);
+  $$('.chatfile-select option[value=""]').forEach((o) => { o.textContent = t('common.noChatFiles'); });
+  jobEls.forEach((entry) => { entry.html = ''; });
+  renderQueue();
+  if (state.filesFree) {
+    $('#files-free').textContent = t('files.free', { free: fmtSize(state.filesFree.free), total: fmtSize(state.filesFree.total) });
+  }
+  if (state.children.size) renderFiles();
+  if ($('#page-users').classList.contains('active')) loadUsers();
+});
+
 /* ================================================================ init */
 (async function init() {
+  applyI18n();
   try {
     const [settings, version, me] = await Promise.all([api('/api/settings'), api('/api/version'), api('/api/me')]);
     state.settings = settings;
@@ -889,7 +928,7 @@ $('#logout').onclick = async () => {
     document.body.classList.toggle('auth-on', !!me.auth_enabled);
     if (me.auth_enabled) {
       $('#whoami').hidden = false;
-      $('#whoami').textContent = `Angemeldet als ${me.username}${me.role === 'admin' ? ' (Admin)' : ''}`;
+      renderWhoami();
     }
     $('#cli-version').textContent = `${version.cli} · build ${version.build}`;
     $('#logout').hidden = !version.auth;
@@ -901,7 +940,7 @@ $('#logout').onclick = async () => {
     fillCodecs();
     applyCodec();
     loadRenderState(renderSaved || (rd && Object.keys(rd.options || {}).length ? rd : null) || { ext: '.mp4', codec: 'h264', options: {} });
-  } catch (e) { toast(`Backend nicht erreichbar: ${e.message}`, 'error'); }
+  } catch (e) { toast(t('common.backend', { msg: e.message }), 'error'); }
   showPage();
   loadFonts();
   refreshJobs();

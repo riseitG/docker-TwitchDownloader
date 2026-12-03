@@ -21,7 +21,7 @@ TYPE_LABELS = {
 def build_job(req: dict) -> dict:
     verb = req.get("verb")
     if verb not in config.VERBS:
-        raise ValueError("Unbekannter Auftragstyp")
+        raise ValueError("Unknown job type")
     settings = config.settings()
     options = dict(req.get("options") or {})
 
@@ -29,7 +29,7 @@ def build_job(req: dict) -> dict:
     if not ext.startswith("."):
         ext = "." + ext
     if ext not in cli.EXTENSIONS[verb]:
-        raise ValueError(f"Dateiendung {ext} ist für diesen Typ nicht erlaubt")
+        raise ValueError(f"File extension {ext} is not allowed for this type")
     if verb in ("chatdownload", "chatupdate"):
         if ext != ".json":
             options.pop("compression", None)
@@ -50,9 +50,9 @@ def build_job(req: dict) -> dict:
     else:
         input_path = config.resolve_in_output(req.get("input") or "")
         if not input_path.is_file():
-            raise ValueError("Eingabedatei nicht gefunden")
+            raise ValueError("Input file not found")
         if not (input_path.name.endswith(".json") or input_path.name.endswith(".json.gz")):
-            raise ValueError("Eingabedatei muss .json oder .json.gz sein")
+            raise ValueError("Input file must be .json or .json.gz")
         args.append(f"--input={input_path}")
     args.append(f"--output={output}")
     args += cli.option_args(verb, options)
@@ -69,7 +69,7 @@ def build_job(req: dict) -> dict:
         "type_label": TYPE_LABELS[verb],
         "status": "queued",
         "progress": None,
-        "status_text": "In Warteschlange",
+        "status_text": "Queued",
         "title": str(meta.get("title") or (input_path.name if input_path else source) or stem),
         "channel": str(meta.get("channel") or ""),
         "thumbnail": str(meta.get("thumbnail") or ""),

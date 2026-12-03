@@ -18,6 +18,7 @@ Docker image with the official **[TwitchDownloaderCLI](https://github.com/lay295
 | **Queue** | Live progress, cancel, retry, log and command line per job. Concurrency limits per type. |
 | **Files** | Browse the output folder as a tree (unfold subfolders in place), sort columns, download, delete, create folders, move files and folders by drag & drop. |
 | **Settings** | Subfolders, filename templates (`[date]_[channel]_[title]` …), behavior for existing files, OAuth token for sub-only VODs. |
+| **Language** | English and German, switchable with the EN/DE button in the sidebar and on the login page. The choice is remembered per browser; the first visit follows the browser language. |
 
 ## Installation on Unraid
 

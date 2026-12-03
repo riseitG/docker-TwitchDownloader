@@ -52,7 +52,7 @@ class JobManager:
         for job in data:
             if job.get("status") == "running":
                 job["status"] = "failed"
-                job["status_text"] = "Durch Neustart des Containers unterbrochen"
+                job["status_text"] = "Interrupted by a container restart"
                 job["finished"] = time.time()
             self.jobs[job["id"]] = job
 
@@ -94,10 +94,10 @@ class JobManager:
         if not job:
             return
         if job["status"] == "queued":
-            job.update(status="cancelled", status_text="Abgebrochen", finished=time.time())
+            job.update(status="cancelled", status_text="Cancelled", finished=time.time())
         elif job["status"] == "running":
             job["cancel_requested"] = True
-            job["status_text"] = "Wird abgebrochen …"
+            job["status_text"] = "Cancelling …"
             proc = self.procs.get(jid)
             if proc and proc.returncode is None:
                 self._signal(proc, signal.SIGTERM)
@@ -168,7 +168,7 @@ class JobManager:
                 verb = job["verb"]
                 if running[verb] < max(1, int(limits.get(verb, 1))):
                     running[verb] += 1
-                    job.update(status="running", started=time.time(), status_text="Startet …", progress=None)
+                    job.update(status="running", started=time.time(), status_text="Starting …", progress=None)
                     self._changed()
                     asyncio.create_task(self._run(job))
 
@@ -202,16 +202,16 @@ class JobManager:
                 self._handle_line(job, buffer)
             rc = await proc.wait()
         except Exception as exc:
-            job["log"].append(f"[WEB] Fehler beim Starten: {exc}")
+            job["log"].append(f"[WEB] Failed to start: {exc}")
         finally:
             self.procs.pop(job["id"], None)
 
         job["returncode"] = rc
         job["finished"] = time.time()
         if job.pop("cancel_requested", False):
-            job.update(status="cancelled", status_text="Abgebrochen")
+            job.update(status="cancelled", status_text="Cancelled")
         elif rc == 0:
-            job.update(status="done", progress=100, status_text="Fertig")
+            job.update(status="done", progress=100, status_text="Done")
             for follow in job.get("followups", []):
                 try:
                     if follow.get("verb") == "chatrender":
@@ -219,7 +219,7 @@ class JobManager:
                         render["created_by"] = job.get("created_by")
                         self.add(render)
                 except Exception as exc:
-                    job["log"].append(f"[WEB] Folgeauftrag konnte nicht erstellt werden: {exc}")
+                    job["log"].append(f"[WEB] Could not create follow-up job: {exc}")
         else:
             job.update(status="failed", status_text=self._error_text(job, rc))
         self._changed()
@@ -254,4 +254,4 @@ class JobManager:
             low = line.lower()
             if "[error]" in low or "exception" in low or "error" in low:
                 return PREFIX.sub("", line)[:240]
-        return f"Fehlgeschlagen (Exit-Code {rc})"
+        return f"Failed (exit code {rc})"

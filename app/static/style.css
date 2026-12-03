@@ -191,6 +191,10 @@ body.login-page { align-items: center; justify-content: center; padding: 20px; }
 .login-error { background: rgba(255, 92, 92, .12); border: 1px solid var(--err); color: var(--err);
   border-radius: 8px; padding: 9px 12px; font-size: 13px; margin-bottom: 8px; }
 .logout { margin-top: 8px; width: 100%; }
+.lang-switch { display: flex; width: max-content; margin-bottom: 10px; }
+.lang-switch button { padding: 3px 10px; font-size: 12px; font-weight: 600; }
+.login-lang { display: flex; justify-content: center; margin-top: 16px; }
+.login-lang .lang-switch { margin: 0; }
 .auth-warning { color: var(--warn); }
 .whoami { margin-top: 6px; color: var(--text); }
 body:not(.is-admin) .admin-only, body:not(.auth-on) .auth-only { display: none !important; }

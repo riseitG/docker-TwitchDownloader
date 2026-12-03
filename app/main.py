@@ -26,9 +26,9 @@ async def lifespan(_app):
     if auth.ENABLED:
         auth._signing_key()  # create the secret key at startup
         extra = len(auth.list_users()) - 1
-        print(f"[auth] Login aktiv. Admin: {auth.USERNAME!r}, weitere Benutzer: {extra}")
+        print(f"[auth] Login enabled. Admin: {auth.USERNAME!r}, additional users: {extra}")
     else:
-        print("[auth] WARNUNG: Kein Login aktiv (WEB_USERNAME/WEB_PASSWORD nicht gesetzt). Nicht ins Internet stellen!")
+        print("[auth] WARNING: Login disabled (WEB_USERNAME/WEB_PASSWORD not set). Do not expose this to the internet!")
     await manager.start()
     yield
     await manager.stop()
@@ -55,7 +55,7 @@ def current_user(request: Request) -> dict:
     user = getattr(request.state, "user", None)
     if user is None:
         if auth.ENABLED:
-            raise HTTPException(401, "Nicht angemeldet")
+            raise HTTPException(401, "Not logged in")
         return auth.ANONYMOUS
     return user
 
@@ -63,7 +63,7 @@ def current_user(request: Request) -> dict:
 def require_admin(request: Request) -> dict:
     user = current_user(request)
     if user["role"] != "admin":
-        raise HTTPException(403, "Nur für Admins")
+        raise HTTPException(403, "Admins only")
     return user
 
 
@@ -74,7 +74,7 @@ async def login_required(request: Request, call_next):
     request.state.user = user
     if not user and path not in auth.PUBLIC_PATHS:
         if path.startswith("/api/"):
-            response = JSONResponse({"detail": "Nicht angemeldet"}, status_code=401)
+            response = JSONResponse({"detail": "Not logged in"}, status_code=401)
         else:
             response = RedirectResponse("/login.html", status_code=303)
     elif auth.ENABLED and user and path == "/login.html":
@@ -165,7 +165,7 @@ class UserUpdate(BaseModel):
 
 def _users_enabled():
     if not auth.ENABLED:
-        bad_request(ValueError("Zuerst im Unraid-Template WEB_USERNAME und WEB_PASSWORD für den Admin setzen"))
+        bad_request(ValueError("First set WEB_USERNAME and WEB_PASSWORD for the admin in the Unraid template"))
 
 
 @app.get("/api/me")
@@ -212,7 +212,7 @@ async def users_update(username: str, req: UserUpdate, request: Request):
     admin = require_admin(request)
     _users_enabled()
     if username.lower() == (admin["username"] or "").lower() and (req.role == "user" or req.disabled):
-        bad_request(ValueError("Du kannst dich nicht selbst herabstufen oder deaktivieren"))
+        bad_request(ValueError("You cannot demote or disable yourself"))
     try:
         return await asyncio.to_thread(
             auth.update_user, username, password=req.password, role=req.role, disabled=req.disabled
@@ -227,7 +227,7 @@ async def users_update(username: str, req: UserUpdate, request: Request):
 async def users_delete(username: str, request: Request):
     admin = require_admin(request)
     if username.lower() == (admin["username"] or "").lower():
-        bad_request(ValueError("Du kannst dich nicht selbst löschen"))
+        bad_request(ValueError("You cannot delete yourself"))
     try:
         auth.delete_user(username)
     except LookupError as exc:
@@ -265,7 +265,7 @@ async def get_info(url: str, kind: str = "auto"):
     except (ValueError, LookupError) as exc:
         raise HTTPException(status_code=404 if isinstance(exc, LookupError) else 400, detail=str(exc))
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Twitch-Abfrage fehlgeschlagen: {exc}")
+        raise HTTPException(status_code=502, detail=f"Twitch request failed: {exc}")
     info["names"] = {
         key: config.sanitize_filename(twitch.render_template(tpl, info))
         for key, tpl in settings["templates"].items()
@@ -313,7 +313,7 @@ async def create_job(req: JobRequest, request: Request):
 @app.post("/api/jobs/bulk")
 async def create_bulk(req: BulkRequest, request: Request):
     if req.kind not in ("vod", "clip"):
-        bad_request(ValueError("kind muss vod oder clip sein"))
+        bad_request(ValueError("kind must be vod or clip"))
     settings = config.settings()
     username = current_user(request)["username"]
     urls = [u.strip() for u in req.urls if u.strip()]
@@ -369,7 +369,7 @@ async def create_bulk(req: BulkRequest, request: Request):
 async def get_job(jid: str):
     job = manager.get(jid)
     if not job:
-        raise HTTPException(404, "Auftrag nicht gefunden")
+        raise HTTPException(404, "Job not found")
     return manager.public(job, with_log=True)
 
 
@@ -386,7 +386,7 @@ async def retry_job(jid: str, request: Request):
     except ValueError as exc:
         bad_request(exc)
     if not job:
-        raise HTTPException(400, "Auftrag kann nicht wiederholt werden")
+        raise HTTPException(400, "Job cannot be retried")
     job["created_by"] = current_user(request)["username"]
     return manager.public(job)
 
@@ -415,7 +415,7 @@ def _resolve(rel: str) -> Path:
 async def list_files(path: str = ""):
     folder = _resolve(path)
     if not folder.is_dir():
-        raise HTTPException(404, "Ordner nicht gefunden")
+        raise HTTPException(404, "Folder not found")
     entries = []
     for entry in folder.iterdir():
         if entry.name.startswith("."):
@@ -441,7 +441,7 @@ async def list_files(path: str = ""):
 async def download_file(path: str, inline: bool = False):
     file = _resolve(path)
     if not file.is_file():
-        raise HTTPException(404, "Datei nicht gefunden")
+        raise HTTPException(404, "File not found")
     return FileResponse(file, filename=file.name, content_disposition_type="inline" if inline else "attachment")
 
 
@@ -449,13 +449,13 @@ async def download_file(path: str, inline: bool = False):
 async def delete_file(path: str):
     target = _resolve(path)
     if target == config.OUTPUT_DIR.resolve():
-        bad_request(ValueError("Der Hauptordner kann nicht gelöscht werden"))
+        bad_request(ValueError("The root folder cannot be deleted"))
     if target.is_dir():
         shutil.rmtree(target)
     elif target.exists():
         target.unlink()
     else:
-        raise HTTPException(404, "Nicht gefunden")
+        raise HTTPException(404, "Not found")
     return {"ok": True}
 
 
@@ -492,20 +492,20 @@ async def move_file(req: MoveRequest):
     src = _resolve(req.src)
     dest_dir = _resolve(req.dest_dir)
     if src == root:
-        bad_request(ValueError("Der Hauptordner kann nicht verschoben werden"))
+        bad_request(ValueError("The root folder cannot be moved"))
     if not src.exists():
-        raise HTTPException(404, "Quelle nicht gefunden")
+        raise HTTPException(404, "Source not found")
     if not dest_dir.is_dir():
-        raise HTTPException(404, "Zielordner nicht gefunden")
+        raise HTTPException(404, "Destination folder not found")
     if src.parent == dest_dir:
         return {"path": config.rel_to_output(src), "moved": False}
     if src.is_dir() and (dest_dir == src or src in dest_dir.parents):
-        bad_request(ValueError("Ein Ordner kann nicht in sich selbst verschoben werden"))
+        bad_request(ValueError("A folder cannot be moved into itself"))
     target = dest_dir / src.name
     if target.exists():
-        raise HTTPException(409, f"Im Ziel gibt es bereits „{src.name}“")
+        raise HTTPException(409, f"\"{src.name}\" already exists in the destination")
     if _in_use(src):
-        raise HTTPException(409, "Wird gerade von einem laufenden oder wartenden Auftrag verwendet")
+        raise HTTPException(409, "In use by a running or queued job")
     await asyncio.to_thread(shutil.move, str(src), str(target))
     return {"path": config.rel_to_output(target), "moved": True}
 
@@ -519,21 +519,21 @@ class RenameRequest(BaseModel):
 async def rename_file(req: RenameRequest):
     src = _resolve(req.path)
     if src == config.OUTPUT_DIR.resolve():
-        bad_request(ValueError("Der Hauptordner kann nicht umbenannt werden"))
+        bad_request(ValueError("The root folder cannot be renamed"))
     if not src.exists():
-        raise HTTPException(404, "Nicht gefunden")
+        raise HTTPException(404, "Not found")
     raw = req.name.strip()
     name = config.sanitize_filename(raw)
     if not raw or raw in (".", "..") or "/" in raw or "\\" in raw or name.startswith("."):
-        bad_request(ValueError("Ungültiger Name (keine / \\ und nicht mit . beginnen)"))
+        bad_request(ValueError("Invalid name (no / or \\ and must not start with .)"))
     if name == src.name:
         return {"path": config.rel_to_output(src), "renamed": False}
     target = src.parent / name
     # allow changing only upper/lower case on case-insensitive file systems
     if target.exists() and not (name.lower() == src.name.lower()):
-        raise HTTPException(409, f"„{name}“ existiert bereits")
+        raise HTTPException(409, f"\"{name}\" already exists")
     if _in_use(src):
-        raise HTTPException(409, "Wird gerade von einem laufenden oder wartenden Auftrag verwendet")
+        raise HTTPException(409, "In use by a running or queued job")
     src.rename(target)
     return {"path": config.rel_to_output(target), "renamed": True}
 
@@ -542,13 +542,13 @@ async def rename_file(req: RenameRequest):
 async def make_dir(req: MkdirRequest):
     parent = _resolve(req.parent)
     if not parent.is_dir():
-        raise HTTPException(404, "Ordner nicht gefunden")
+        raise HTTPException(404, "Folder not found")
     name = config.sanitize_filename(req.name.strip())
     if not req.name.strip() or name.startswith("."):
-        bad_request(ValueError("Ungültiger Ordnername"))
+        bad_request(ValueError("Invalid folder name"))
     target = parent / name
     if target.exists():
-        raise HTTPException(409, f"„{name}“ existiert bereits")
+        raise HTTPException(409, f"\"{name}\" already exists")
     target.mkdir()
     return {"path": config.rel_to_output(target)}
 
@@ -612,7 +612,7 @@ async def fonts():
 async def clear_cache(request: Request):
     require_admin(request)
     if manager.running_count():
-        bad_request(ValueError("Während Aufträge laufen kann der Cache nicht geleert werden"))
+        bad_request(ValueError("The cache cannot be cleared while jobs are running"))
     temp = Path(config.temp_path())
     removed = 0
     if temp.is_dir():

@@ -9,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/riseitG/docker-TwitchDownloader/issues</Support>
   <Project>https://github.com/lay295/TwitchDownloader</Project>
-  <Overview>TwitchDownloaderCLI (lay295/TwitchDownloader) mit Weboberfläche. VODs, Clips und Chats von Twitch herunterladen, Chats aktualisieren und als Video rendern. Mit Warteschlange, Dateimanager und Sammel-Downloads. Das Image wird automatisch neu gebaut, sobald eine neue TwitchDownloader-Version erscheint.</Overview>
+  <Overview>TwitchDownloaderCLI (lay295/TwitchDownloader) with a web interface (English/German). Download VODs, clips and chats from Twitch, update chats and render them as video. Includes a job queue, file manager, bulk downloads and multi-user login. The image is rebuilt automatically whenever a new TwitchDownloader version is released.</Overview>
   <Category>Downloaders: MediaApp:Video</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/riseitG/docker-TwitchDownloader/main/unraid/twitchdownloader.xml</TemplateURL>
@@ -20,13 +20,13 @@
   <DonateText/>
   <DonateLink/>
   <Requires/>
-  <Config Name="WebUI-Port" Target="8080" Default="8080" Mode="tcp" Description="Port der Weboberfläche" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
-  <Config Name="Downloads" Target="/output" Default="/mnt/user/downloads/twitch" Mode="rw" Description="Hier landen VODs, Clips, Chats und Renders" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/downloads/twitch</Config>
-  <Config Name="AppData" Target="/config" Default="/mnt/user/appdata/twitchdownloader" Mode="rw" Description="Einstellungen, Auftragsverlauf und eigene Schriftarten (/config/fonts)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/twitchdownloader</Config>
-  <Config Name="Temp/Cache" Target="/temp" Default="/mnt/user/downloads/twitch-temp" Mode="rw" Description="Zwischenspeicher für laufende Downloads (VODs in voller Größe). Auf das Array legen, um die SSD zu schonen: Share ohne Cache-Pool oder /mnt/diskX/... verwenden. Leer lassen = /config/temp (AppData)." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/downloads/twitch-temp</Config>
-  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID für erstellte Dateien (Unraid: 99 = nobody)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
-  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID für erstellte Dateien (Unraid: 100 = users)" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
-  <Config Name="UMASK" Target="UMASK" Default="000" Mode="" Description="Umask für erstellte Dateien" Type="Variable" Display="advanced" Required="false" Mask="false">000</Config>
-  <Config Name="Admin-Benutzername" Target="WEB_USERNAME" Default="" Mode="" Description="Admin-Konto für die Login-Seite. Weitere Benutzer legt der Admin auf der Website unter Benutzer an. Zusammen mit dem Passwort setzen, PFLICHT wenn die Seite aus dem Internet erreichbar ist." Type="Variable" Display="always" Required="false" Mask="false"></Config>
-  <Config Name="Admin-Passwort" Target="WEB_PASSWORD" Default="" Mode="" Description="Passwort des Admin-Kontos (lang und zufällig wählen). Eine Änderung meldet den Admin überall ab." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="WebUI-Port" Target="8080" Default="8080" Mode="tcp" Description="Port of the web interface" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Downloads" Target="/output" Default="/mnt/user/downloads/twitch" Mode="rw" Description="VODs, clips, chats and renders are saved here" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/downloads/twitch</Config>
+  <Config Name="AppData" Target="/config" Default="/mnt/user/appdata/twitchdownloader" Mode="rw" Description="Settings, job history, users and custom fonts (/config/fonts)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/twitchdownloader</Config>
+  <Config Name="Temp/Cache" Target="/temp" Default="/mnt/user/downloads/twitch-temp" Mode="rw" Description="Cache for running downloads (full-size VODs). Put it on the array to spare the SSD: use a share without a cache pool or /mnt/diskX/... Leave empty = /config/temp (AppData)." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/downloads/twitch-temp</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID for created files (Unraid: 99 = nobody)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID for created files (Unraid: 100 = users)" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="UMASK" Target="UMASK" Default="000" Mode="" Description="Umask for created files" Type="Variable" Display="advanced" Required="false" Mask="false">000</Config>
+  <Config Name="Admin username" Target="WEB_USERNAME" Default="" Mode="" Description="Admin account for the login page. The admin creates further users on the website (Users page). Set together with the password; REQUIRED if the site is reachable from the internet." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Admin password" Target="WEB_PASSWORD" Default="" Mode="" Description="Password of the admin account (use a long random one). Changing it signs the admin out everywhere." Type="Variable" Display="always" Required="false" Mask="true"></Config>
 </Container>

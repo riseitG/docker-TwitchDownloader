@@ -1,23 +1,29 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Anmelden · TwitchDownloader</title>
+<title>TwitchDownloader</title>
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="login-page">
 <form class="card login-card" id="login-form" autocomplete="on">
   <div class="brand"><img src="icon.png" alt=""><div><strong>TwitchDownloader</strong><span>Web</span></div></div>
-  <label>Benutzername<input type="text" name="username" autocomplete="username" required autofocus></label>
-  <label>Passwort<input type="password" name="password" autocomplete="current-password" required></label>
-  <label class="check"><input type="checkbox" name="remember"> Angemeldet bleiben (30 Tage)</label>
+  <label><span data-i18n="login.username">Username</span><input type="text" name="username" autocomplete="username" required autofocus></label>
+  <label><span data-i18n="login.password">Password</span><input type="password" name="password" autocomplete="current-password" required></label>
+  <label class="check"><input type="checkbox" name="remember"> <span data-i18n="login.remember">Stay logged in (30 days)</span></label>
   <div class="login-error" id="login-error" hidden></div>
-  <button class="btn primary wide" type="submit" id="login-btn">Anmelden</button>
+  <button class="btn primary wide" type="submit" id="login-btn" data-i18n="login.submit">Log in</button>
+  <div class="login-lang"><div class="seg lang-switch" data-i18n-title="lang.switch"><button type="button" data-lang="en">EN</button><button type="button" data-lang="de">DE</button></div></div>
 </form>
+<script src="i18n.js"></script>
 <script>
+applyI18n();
+document.title = `${t('login.title')} · TwitchDownloader`;
+document.addEventListener('langchange', () => { document.title = `${t('login.title')} · TwitchDownloader`; });
+
 const form = document.getElementById('login-form');
 const errorBox = document.getElementById('login-error');
 const btn = document.getElementById('login-btn');
@@ -36,14 +42,14 @@ form.addEventListener('submit', async (e) => {
       }),
     });
     if (r.ok) { location.replace('/'); return; }
-    let msg = 'Anmeldung fehlgeschlagen';
-    try { msg = (await r.json()).detail || msg; } catch {}
+    let msg = t('login.failed');
+    try { msg = trServer((await r.json()).detail) || msg; } catch {}
     errorBox.textContent = msg;
     errorBox.hidden = false;
     form.password.value = '';
     form.password.focus();
   } catch {
-    errorBox.textContent = 'Server nicht erreichbar';
+    errorBox.textContent = t('login.unreachable');
     errorBox.hidden = false;
   } finally {
     btn.disabled = false;

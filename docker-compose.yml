@@ -1,8 +1,8 @@
-# Lokales Testen / Betrieb ohne Unraid-Template
+# Local testing / running without the Unraid template
 services:
   twitchdownloader:
     image: ghcr.io/riseitg/docker-twitchdownloader:latest
-    # build: .        # stattdessen lokal bauen
+    # build: .        # build locally instead
     container_name: twitchdownloader
     ports:
       - "8080:8080"

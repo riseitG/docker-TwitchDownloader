@@ -18,6 +18,7 @@ Docker-Image mit dem offiziellen **[TwitchDownloaderCLI](https://github.com/lay2
 | **Warteschlange** | Fortschritt live, Abbrechen, Wiederholen, Log und Befehlszeile je Auftrag. Parallel-Limits pro Typ. |
 | **Dateien** | Ausgabeordner als Baum (Unterordner direkt aufklappen), Spalten sortieren, herunterladen, löschen, Ordner anlegen, Dateien und Ordner per Drag & Drop verschieben. |
 | **Einstellungen** | Unterordner, Dateinamen-Vorlagen (`[date]_[channel]_[title]` …), Verhalten bei vorhandenen Dateien, OAuth-Token für Sub-Only-VODs. |
+| **Sprache** | Englisch und Deutsch, umschaltbar über den EN/DE-Knopf in der Seitenleiste und auf der Login-Seite. Die Wahl wird pro Browser gespeichert; beim ersten Besuch gilt die Browsersprache. |
 
 ## Installation auf Unraid
 

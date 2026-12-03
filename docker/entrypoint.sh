@@ -29,13 +29,13 @@ if [ "$(id -u)" = "0" ]; then
   [ -d "$CONFIG_DIR/temp" ] && chown "$PUID:$PGID" "$CONFIG_DIR/temp" 2>/dev/null || true
   # optional temp/cache volume (e.g. on the array instead of the SSD); top level only
   if [ -d "${TEMP_DIR:-/temp}" ] && ! setpriv --reuid="$PUID" --regid="$PGID" --clear-groups test -w "${TEMP_DIR:-/temp}"; then
-    echo "${TEMP_DIR:-/temp} ist für UID $PUID nicht beschreibbar, setze Besitzer auf $PUID:$PGID"
-    chown "$PUID:$PGID" "${TEMP_DIR:-/temp}" || echo "WARNUNG: Konnte Besitzer von ${TEMP_DIR:-/temp} nicht ändern"
+    echo "${TEMP_DIR:-/temp} is not writable for UID $PUID, setting owner to $PUID:$PGID"
+    chown "$PUID:$PGID" "${TEMP_DIR:-/temp}" || echo "WARNING: could not change owner of ${TEMP_DIR:-/temp}"
   fi
   # The download folder must be writable for the app user; fix only its top level, never recursively.
   if ! setpriv --reuid="$PUID" --regid="$PGID" --clear-groups test -w "$OUTPUT_DIR"; then
-    echo "$OUTPUT_DIR ist für UID $PUID nicht beschreibbar, setze Besitzer auf $PUID:$PGID"
-    chown "$PUID:$PGID" "$OUTPUT_DIR" || echo "WARNUNG: Konnte Besitzer von $OUTPUT_DIR nicht ändern"
+    echo "$OUTPUT_DIR is not writable for UID $PUID, setting owner to $PUID:$PGID"
+    chown "$PUID:$PGID" "$OUTPUT_DIR" || echo "WARNING: could not change owner of $OUTPUT_DIR"
   fi
   echo "Running as UID $PUID / GID $PGID"
   run_app setpriv --reuid="$PUID" --regid="$PGID" --clear-groups env HOME="$CONFIG_DIR"

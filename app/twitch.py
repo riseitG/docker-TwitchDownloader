@@ -45,7 +45,7 @@ def detect(text: str, kind: str = "auto"):
         slug = parse_clip_slug(text)
         if slug:
             return "clip", slug
-    raise ValueError("Keine gültige Twitch-VOD- oder Clip-URL/ID")
+    raise ValueError("Not a valid Twitch VOD or clip URL/ID")
 
 
 async def _gql(client: httpx.AsyncClient, payload: dict, oauth: str = "") -> dict:
@@ -104,7 +104,7 @@ async def _vod_qualities(client, vod_id: str, oauth: str) -> list[dict]:
         is_source = "source" in name.lower()
         clean = re.sub(r"\s*\(source\)\s*", "", name, flags=re.I).strip()
         if "audio" in clean.lower():
-            value, label = "audio", "Nur Audio (m4a)"
+            value, label = "audio", "Audio only (m4a)"
         else:
             value, label = clean, clean + (" (Source)" if is_source else "")
         if value not in seen:
@@ -124,7 +124,7 @@ async def vod_info(vod_id: str, oauth: str = "") -> dict:
         data = await _gql(client, {"query": query, "variables": {}}, oauth)
         video = (data.get("data") or {}).get("video")
         if not video:
-            raise LookupError("VOD nicht gefunden (gelöscht oder privat?)")
+            raise LookupError("VOD not found (deleted or private?)")
         try:
             qualities = await _vod_qualities(client, vod_id, oauth)
         except Exception:
@@ -155,7 +155,7 @@ async def clip_info(slug: str, oauth: str = "") -> dict:
         data = await _gql(client, {"query": query, "variables": {}}, oauth)
     clip = (data.get("data") or {}).get("clip")
     if not clip:
-        raise LookupError("Clip nicht gefunden")
+        raise LookupError("Clip not found")
     qualities = []
     for q in clip.get("videoQualities") or []:
         try:

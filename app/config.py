@@ -88,19 +88,19 @@ def save_settings(new: dict) -> dict:
     global _cache
     merged = _merge(DEFAULTS, new)
     if merged["collision"] not in COLLISION_MODES:
-        raise ValueError("Ungültiger Kollisionsmodus")
+        raise ValueError("Invalid collision mode")
     for verb in VERBS:
         merged["folders"][verb] = safe_subdir(str(merged["folders"].get(verb, "")))
         try:
             merged["limits"][verb] = max(1, min(20, int(merged["limits"].get(verb, 1))))
         except (TypeError, ValueError):
-            raise ValueError("Ungültiges Parallel-Limit")
+            raise ValueError("Invalid parallel limit")
     merged.pop("temp_effective", None)
     temp = str(merged.get("temp_path") or "").strip()
     if len(temp) > 1:
         temp = temp.rstrip("/")
     if temp and not temp.startswith("/"):
-        raise ValueError("Temp-Pfad muss absolut sein (oder leer für automatisch)")
+        raise ValueError("Temp path must be absolute (or empty for automatic)")
     merged["temp_path"] = temp
     merged["oauth"] = str(merged.get("oauth") or "").strip().removeprefix("oauth:")
     for key in ("vod", "clip", "chat"):
@@ -167,7 +167,7 @@ def resolve_in_output(rel: str) -> Path:
     root = OUTPUT_DIR.resolve()
     path = (root / str(rel or "").lstrip("/\\")).resolve()
     if path != root and root not in path.parents:
-        raise ValueError("Pfad liegt außerhalb des Download-Ordners")
+        raise ValueError("Path is outside the download folder")
     return path
 
 
